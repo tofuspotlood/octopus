@@ -53,7 +53,7 @@ octopus/
     ├── strings.c                   <-- Text literals table & print dispatchers
     │
     ├── octopssp/                   <-- Core Search Engine Kernel (Layers 1–6)
-    │   ├── datatypes.h / types.h   <-- Layer 1: Primitives, StateInfo history stack, DirtyLog
+    │   ├── types.h                 <-- Layer 1: Primitives, StateInfo history stack, DirtyLog
     │   ├── bitboards.h             <-- Layer 2: Bitboard intrinsics & line-slicing macro declarations
     │   ├── bitboards.c             <-- Layer 2: Precomputed 2D ray attack & line lookups
     │   ├── tt.h                    <-- Layer 3: Segregated TT_White & TT_Black pool layouts
