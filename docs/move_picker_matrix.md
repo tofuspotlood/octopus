@@ -1,89 +1,57 @@
 # 4-Stage MovePicker & LSB Dispatch Matrix: Technical Specification
 
-## 1\. Executive Summary & Architectural Philosophy
+## 1\. Executive Overview & Monolithic Architecture
 
-In **OctoPSSP** (the core search engine kernel of the **Octopus** ecosystem), move selection is driven by a stack-allocated, stateful `move_picker_t` (`MovePicker<C>`) state machine parameterized by color.
+In **OctoPSSP**, move generation and selection are executed by a stack-allocated, stateful `move_picker_t` (`MovePicker<C>`) frame instantiated locally per ply on the search stack. To achieve maximum nodes-per-second (NPS) horsepower across all 16 AMD Zen 5 worker threads, the engine avoids flat move array allocations, dynamic heap buffers, and function-pointer call tables.
 
-Rather than generating and array-sorting moves in bulk, or evaluating heavy `switch-case` comparison trees, **OctoPSSP** dispatches micro-generators on demand using a 64-bit availability mask (`generator_bitfield`).
-
-By applying single-cycle hardware trailing-zero count intrinsics (`_tzcnt_u64`), the dispatcher extracts candidate sub-generators in $O(1)$ time, jumping directly into precompiled function pointer arrays (`white_gen_routines` / `black_gen_routines`) without branch predictor overhead.
+Instead, candidate micro-generators are dispatched via **Labeled Computed GOTOs (`goto *labels[index]` via `&&labels[index]`)** within monolithic, color-specialized stage drivers (`move_picker_next_white` and `move_picker_next_black`).
 
 \---
 
-## 2\. Dispatch Mechanics & Data Flow
-
-Move generation and selection coordinate across three core data structures embedded within the ply-indexed search stack frame:
-
-1. **`generator_bitfield` (`uint64_t`):** A 64-bit availability bitfield tracking active move generator categories.
-2. **`GeneratorTable` (`gen_func[63]`):** A precompiled array of 63 atomic sub-generator function pointers (`white_gen_routines` and `black_gen_routines`).
-3. **State Machine Bitboard Cursors (`froms` & `tos`):** Bitboards tracking active origin pieces (`froms`) and destination target squares (`tos`) for the currently executing micro-generator.
+## 2\. Labeled GOTO Dispatch Mechanics & Hardware Data Flow
 
 ```text
     ┌─────────────────────────────────────────────────────────┐
-    │  Active Generator Mask (state->generator_bitfield)      │
-    │  [ 0000 ... 00100000 ]  (e.g., Bit 5 Active)            │
+    │  Active Generator Mask (picker->generator_bitfield)     │
+    │  [ 0000 ... 00100000 ]  (Bit 5 Active)                  │
     └────────────────────────────┬────────────────────────────┘
                                  │
-                                 ▼  Hardware Trailing Zero Count (_tzcnt_u64)
+                                 ▼  1 CPU Cycle (_tzcnt_u64)
     ┌─────────────────────────────────────────────────────────┐
-    │  generator_index = _tzcnt_u64(active_mask)  -> Index 5  │
+    │  gen_index = _tzcnt_u64(generator_bitfield) -> Index 5  │
     └────────────────────────────┬────────────────────────────┘
                                  │
-                                 ▼  O(1) Direct Pointer Jump
+                                 ▼  Computed GOTO Jump (goto *white_gen_labels[5])
     ┌─────────────────────────────────────────────────────────┐
-    │  GeneratorTable[index](brd, state)                      │
-    │  (Executes atomic routine, populates 'froms' & 'tos')   │
+    │  label_promote_white_pawns_open:                        │
+    │  (Executes atomic routine inside monolithic frame)      │
     └────────────────────────────┬────────────────────────────┘
                                  │
                                  ▼  Atomic Square Selection (_tzcnt_u64 / _blsr_u64)
     ┌─────────────────────────────────────────────────────────┐
-    │  Extract target square from 'tos', advance cursor       │
-    │  If 'tos' & 'froms' exhausted -> _blsr_u64(active_mask) │
+    │  Extract move target square from 'tos', advance cursor  │
+    │  If 'tos' & 'froms' exhausted -> _blsr_u64(bitfield)    │
     └─────────────────────────────────────────────────────────┘
 ```
 
-### The $O(1)$ Dispatch Protocol
+### Dispatch Algorithm Step-by-Step
 
-1. **Hardware Index Extraction:** `move_picker_next()` reads `generator_bitfield`. If non-zero, it invokes `_tzcnt_u64(generator_bitfield)` to extract the index of the highest-priority active generator in 1 CPU cycle.
-2. **$O(1)$ Array Jump:** Using the integer index, the engine jumps directly to `white_gen_routines[index]` or `black_gen_routines[index]` without executing conditional guards or binary search ranges ($\\sim 6$ branches eliminated per lookup).
-3. **Atomic Move Extraction:** The invoked micro-generator populates `froms` and `tos` bitboards. Destination squares are extracted via `_tzcnt_u64(tos)` and cleared via `_blsr_u64(tos)`.
-4. **Generator Mask Reset:** When `tos == 0` and `froms == 0`, the sub-generator signals completion. The dispatcher clears that generator's bit from `generator_bitfield` via `_blsr_u64(active_mask)` and loops to fetch the next set bit.
+1. **LSB Bitfield Index Extraction:** The driver inspects `picker->generator_bitfield`. If non-zero, it executes `_tzcnt_u64(picker->generator_bitfield)` to extract the lowest set bit index in 1 CPU cycle.
+2. **Computed GOTO Jump:** Uses the integer index to jump directly into the label address array (`goto *white_gen_labels[gen_index]`), transferring control immediately to the corresponding sub-generator label within the monolithic function.
+3. **In-Frame Bitboard Processing:** The invoked label populates `froms` and `tos` bitboards directly inside CPU registers. Destination squares are extracted via `_tzcnt_u64(tos)` and cleared via `_blsr_u64(tos)`.
+4. **Bitfield Reset:** When `tos` and `froms` are exhausted, the driver clears the active generator's bit from the mask via `_blsr_u64(picker->generator_bitfield)` and loops to the next set bit.
 
 \---
 
-## 3\. BTB Indirect Branch Mitigation: Computed Gotos (`&&labels[index]`)
+## 3\. Microarchitectural Advantages of Labeled GOTOs
 
-While direct function pointer indexing (`white_gen_routines[index](brd, state)`) is the default $O(1)$ dispatch implementation, rapidly switching function pointers across inner iterations can occasionally trigger Branch Target Buffer (BTB) indirect branch mispredictions on out-of-order CPU pipelines.
+Replacing function pointer call arrays (`GeneratorTable[index](brd, state)`) with labeled computed GOTOs (`goto *labels[index]`) delivers four critical low-level benefits on target AMD Zen 5 hardware:
 
-To eliminate function call prologue/epilogue overhead and protect BTB efficiency, **OctoPSSP** provides an inline computed gotos fallback (`goto *labels[index]`) inside specialized monolithic stage handlers:
-
-```c
-// INVARIANT: Computed Gotos Jump Table Fallback (BTB Misprediction Mitigation)
-// Keeps execution inside a single translation unit frame, allowing local bitboard
-// variables to remain pinned in CPU registers rather than spilling across call frames.
-
-static inline void move_picker_dispatch_stage(board_t* brd, move_picker_t* picker) {
-    static const void* const labels[63] = {
-        &&lbl_gen_0,  &&lbl_gen_1,  &&lbl_gen_2,  &&lbl_gen_3,  &&lbl_gen_4,
-        &&lbl_gen_5,  &&lbl_gen_6,  &&lbl_gen_7,  &&lbl_gen_8,  &&lbl_gen_9,
-        /* ... 10..61 ... */
-        &&lbl_gen_62
-    };
-
-    uint64_t mask = picker->generator_bitfield;
-    if (!mask) return;
-
-    unsigned int index = _tzcnt_u64(mask);
-    goto *labels[index];
-
-lbl_gen_0:
-    // Execute atomic micro-generator 0 (e.g. promote_white_pawns_black_queens)
-    return;
-/* ... labels 1..62 ... */
-lbl_gen_62:
-    return;
-}
-```
+1. **Elimination of Stack Frame Overhead:** Standard function pointer calls require `call` and `ret` instructions alongside stack frame prologues and epilogues (`push rbp`, `pop rbp`) for every micro-generator invocation. Housing all 63 sub-generators within a single monolithic function frame eliminates this call-stack overhead entirely.
+2. **Continuous CPU Register Retention:** Because all sub-generators reside in the same function frame, the compiler's register allocator keeps hot bitboard variables (`froms`, `tos`, and `generator_bitfield`) continuously pinned in CPU registers across label transitions without spilling them to memory.
+3. **BTB Branch Predictor Stability:** Indirect function calls whose targets change rapidly across iterations can trigger Branch Target Buffer (BTB) mispredictions. Computed gotos emit direct indirect jumps (`jmp [rax]`) within a single translation unit, mitigating BTB predictor churn.
+4. **L1 Instruction Cache (L1i) Locality:** The CPU fetches instruction stream bytes strictly in **64-byte L1i cache lines** (not 4 KiB OS pages). Inactive sub-generators (such as quiet sacrifices at indices 58–62) are never fetched into L1i if they are not jumped to, preserving L1i capacity for hot search loops.
+5. **Cache Line Alignment:** Compiler-wide build flags (`-falign-labels=64 -falign-loops=64`) or inline assembly directives (`.p2align 6`) ensure that all sub-generator labels land cleanly on 64-byte boundaries, preventing label entry instructions from straddling separate cache lines.
 
 \---
 
@@ -100,14 +68,14 @@ Move selection coordinates across four sequential search stages:
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │           Stage 1: PVS Candidate Zone (TT / Killer / History)           │
-│  - Evaluates primary candidate move under active zero-window            │
+│  - Evaluates primary candidate move under active zero-window           │
 │  - If score >= γ -> RETURN IMMEDIATELY! (Lazy Short-Circuit Cutoff)     │
 └────────────────────────────────────┬────────────────────────────────────┘
                                      │ (No Cutoff)
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │          Stage 2: Tactical Loud Captures & Equal Promotions             │
-│  - Micro-generators 0..40 dispatched via MVV-LVA ordering              │
+│  - Micro-generators 0..40 dispatched via MVV-LVA ordering             │
 │  - Filtered by Static Exchange Evaluation (see_ge<C>(pos, move, 0))     │
 │  - If score >= γ -> RETURN IMMEDIATELY!                                 │
 └────────────────────────────────────┬────────────────────────────────────┘
@@ -115,7 +83,7 @@ Move selection coordinates across four sequential search stages:
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │              Stage 3: Strategic & Quiet Piece Moves                     │
-│  - Micro-generators 41..62 dispatched (Safe -> Neutral -> Open)         │
+│  - Micro-generators 41..62 dispatched (Safe -> Neutral -> Open)        │
 │  - Deduplicates moves previously searched in Stage 1                    │
 └────────────────────────────────────┬────────────────────────────────────┘
                                      │ (Depth d <= 0)
@@ -127,238 +95,176 @@ Move selection coordinates across four sequential search stages:
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Detailed Stage Breakdown
-
-* **Stage 1 (PVS / PV Candidate Zone):** Evaluates mainline nodes ($d \\ge 1$). Probes hash moves from `TT_White` or `TT_Black` (or safe inter-table move seeding from `QTT_White` / `QTT_Black`), Killer slots, and History heuristics. The primary PV candidate move is searched first with the active zero-window $(\\gamma - 1, \\gamma)$.
-* **Stage 2 (Tactical Loud Captures & Equal Promotions):** Micro-generators `0..40` are dispatched using MVV-LVA (Most Valuable Victim - Least Valuable Attacker) ordering. Weak captures are filtered out using Static Exchange Evaluation (`see_ge<C>(pos, move, 0)`).
-* **Stage 3 (Strategic & Quiet Piece Moves):** Micro-generators `41..62` generate non-capturing pawn pushes and quiet piece steps (categorized into `Safe`, `Neutral`, and `Open` squares), deduplicating moves previously evaluated in Stage 1.
-* **Stage 4 (Quiescence & Check Evasions):** Triggered when nominal search depth $d \\le 0$ or `in_check == true`. Evaluates check evasions or stand-pat captures filtered by SEE, triggering deferred HalfKA NNUE leaf evaluation.
-
 \---
 
-## 5\. Master Sub-Generator Dispatch Tables (63 Atomic Routines)
+## 5\. Master Sub-Generator Label Jump Table (63 Atomic Routines)
 
-Both `white_gen_routines[63]` and `black_gen_routines[63]` contain exactly **63 atomic sub-generators** (Indices 0..62), fitting cleanly inside a single 64-bit `uint64_t` availability mask (`generator_bitfield`):
+Below is the complete C11 implementation layout for `moves.c`, demonstrating the monolithic driver, the 63-element label address array, and the LSB dispatch loop:
 
 ```c
-/* src/octopssp/movegens.c - Master Sub-Generator Dispatch Tables for OctoPSSP */
+/* src/octopssp/moves.c - Monolithic MovePicker & Labeled GOTO Dispatcher */
 
-#include "movegens.h"
-
-/* ========================================================================= */
-/* WHITE MOVE GENERATOR ROUTINES (Indices 0..62)                            */
-/* ========================================================================= */
-gen_func white_gen_routines[63] = {
-
-    /* STAGE 2: LOUD & TACTICAL MOVES (Indices 0..40) */
-
-    /* 0-6: Winning & Equal Pawn Promotions (Highest Value Forcing Lines) */
-    promote_white_pawns_black_queens,
-    promote_white_pawns_black_rooks,
-    promote_white_pawns_black_bishops,
-    promote_white_pawns_black_knights,
-    promote_white_pawns_safe,
-    promote_white_pawns_neutral,
-    promote_white_pawns_open,
-
-    /* 7-12: MVV = Queen Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_white_pawns_black_queens,
-    att_white_knights_black_queens,
-    att_white_bishops_black_queens,
-    att_white_rooks_black_queens,
-    att_white_queens_black_queens,    /* Queen trade */
-    att_white_kings_black_queens,
-
-    /* 13-18: MVV = Rook Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_white_pawns_black_rooks,
-    att_white_knights_black_rooks,
-    att_white_bishops_black_rooks,
-    att_white_rooks_black_rooks,      /* Rook trade */
-    att_white_queens_black_rooks,
-    att_white_kings_black_rooks,
-
-    /* 19-24: MVV = Bishop Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_white_pawns_black_bishops,
-    att_white_knights_black_bishops,
-    att_white_bishops_black_bishops,  /* Bishop trade */
-    att_white_rooks_black_bishops,
-    att_white_queens_black_bishops,
-    att_white_kings_black_bishops,
-
-    /* 25-30: MVV = Knight Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_white_pawns_black_knights,
-    att_white_knights_black_knights,  /* Knight trade */
-    att_white_bishops_black_knights,
-    att_white_rooks_black_knights,
-    att_white_queens_black_knights,
-    att_white_kings_black_knights,
-
-    /* 31-37: MVV = Pawn Captures & En Passant */
-    att_white_pawns_black_pawns,      /* Pawn trade */
-    att_white_passing,                /* En Passant Capture */
-    att_white_knights_black_pawns,
-    att_white_bishops_black_pawns,
-    att_white_rooks_black_pawns,
-    att_white_queens_black_pawns,
-    att_white_kings_black_pawns,
-
-    /* 38-39: Castling Rights */
-    mov_white_short_castle,
-    mov_white_long_castle,
-
-    /* 40: Deferred Negative-SEE Tactical Moves */
-    promote_white_pawns_sacrifice,
-
-    /* STAGE 3: STRATEGIC & QUIET MOVES (Indices 41..62) */
-
-    /* 41-43: Quiet Pawns (Safe -> Neutral -> Open) */
-    mov_white_pawns_safe,
-    mov_white_pawns_neutral,
-    mov_white_pawns_open,
-
-    /* 44-46: Quiet Knights (Safe -> Neutral -> Open) */
-    mov_white_knights_safe,
-    mov_white_knights_neutral,
-    mov_white_knights_open,
-
-    /* 47-49: Quiet Bishops (Safe -> Neutral -> Open) */
-    mov_white_bishops_safe,
-    mov_white_bishops_neutral,
-    mov_white_bishops_open,
-
-    /* 50-52: Quiet Rooks (Safe -> Neutral -> Open) */
-    mov_white_rooks_safe,
-    mov_white_rooks_neutral,
-    mov_white_rooks_open,
-
-    /* 53-55: Quiet Queens (Safe -> Neutral -> Open) */
-    mov_white_queens_safe,
-    mov_white_queens_neutral,
-    mov_white_queens_open,
-
-    /* 56-57: Quiet Kings (Safe -> Neutral) */
-    mov_white_kings_safe,
-    mov_white_kings_neutral,
-
-    /* 58-62: Quiet Sacrifices */
-    mov_white_pawns_sacrifice,
-    mov_white_knights_sacrifice,
-    mov_white_bishops_sacrifice,
-    mov_white_rooks_sacrifice,
-    mov_white_queens_sacrifice
-};
+#include "moves.h"
+#include "bitboards.h"
 
 /* ========================================================================= */
-/* BLACK MOVE GENERATOR ROUTINES (Indices 0..62)                            */
+/* WHITE MOVEPICKER DRIVER (Monolithic Function with Labeled GOTOs)          */
 /* ========================================================================= */
-gen_func black_gen_routines[63] = {
+uint16_t move_picker_next_white(move_picker_t* picker, board_t* brd, state_info_t* st) {
 
-    /* STAGE 2: LOUD & TACTICAL MOVES (Indices 0..40) */
+    /* Label Address Table (Exactly 63 Entries for Indices 0..62) */
+    static const void* const white_gen_labels[63] = {
 
-    /* 0-6: Winning & Equal Pawn Promotions (Highest Value Forcing Lines) */
-    promote_black_pawns_white_queens,
-    promote_black_pawns_white_rooks,
-    promote_black_pawns_white_bishops,
-    promote_black_pawns_white_knights,
-    promote_black_pawns_safe,
-    promote_black_pawns_neutral,
-    promote_black_pawns_open,
+        /* STAGE 2: LOUD & TACTICAL MOVES (Indices 0..40) */
 
-    /* 7-12: MVV = Queen Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_black_pawns_white_queens,
-    att_black_knights_white_queens,
-    att_black_bishops_white_queens,
-    att_black_rooks_white_queens,
-    att_black_queens_white_queens,    /* Queen trade */
-    att_black_kings_white_queens,
+        /* 0-6: Winning & Equal Pawn Promotions */
+        [0]  = &&label_promote_white_pawns_black_queens,
+        [1]  = &&label_promote_white_pawns_black_rooks,
+        [2]  = &&label_promote_white_pawns_black_bishops,
+        [3]  = &&label_promote_white_pawns_black_knights,
+        [4]  = &&label_promote_white_pawns_safe,
+        [5]  = &&label_promote_white_pawns_neutral,
+        [6]  = &&label_promote_white_pawns_open,
 
-    /* 13-18: MVV = Rook Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_black_pawns_white_rooks,
-    att_black_knights_white_rooks,
-    att_black_bishops_white_rooks,
-    att_black_rooks_white_rooks,      /* Rook trade */
-    att_black_queens_white_rooks,
-    att_black_kings_white_rooks,
+        /* 7-12: MVV = Queen Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
+        [7]  = &&label_att_white_pawns_black_queens,
+        [8]  = &&label_att_white_knights_black_queens,
+        [9]  = &&label_att_white_bishops_black_queens,
+        [10] = &&label_att_white_rooks_black_queens,
+        [11] = &&label_att_white_queens_black_queens,
+        [12] = &&label_att_white_kings_black_queens,
 
-    /* 19-24: MVV = Bishop Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_black_pawns_white_bishops,
-    att_black_knights_white_bishops,
-    att_black_bishops_white_bishops,  /* Bishop trade */
-    att_black_rooks_white_bishops,
-    att_black_queens_white_bishops,
-    att_black_kings_white_bishops,
+        /* 13-18: MVV = Rook Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
+        [13] = &&label_att_white_pawns_black_rooks,
+        [14] = &&label_att_white_knights_black_rooks,
+        [15] = &&label_att_white_bishops_black_rooks,
+        [16] = &&label_att_white_rooks_black_rooks,
+        [17] = &&label_att_white_queens_black_rooks,
+        [18] = &&label_att_white_kings_black_rooks,
 
-    /* 25-30: MVV = Knight Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
-    att_black_pawns_white_knights,
-    att_black_knights_white_knights,  /* Knight trade */
-    att_black_bishops_white_knights,
-    att_black_rooks_white_knights,
-    att_black_queens_white_knights,
-    att_black_kings_white_knights,
+        /* 19-24: MVV = Bishop Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
+        [19] = &&label_att_white_pawns_black_bishops,
+        [20] = &&label_att_white_knights_black_bishops,
+        [21] = &&label_att_white_bishops_black_bishops,
+        [22] = &&label_att_white_rooks_black_bishops,
+        [23] = &&label_att_white_queens_black_bishops,
+        [24] = &&label_att_white_kings_black_bishops,
 
-    /* 31-37: MVV = Pawn Captures & En Passant */
-    att_black_pawns_white_pawns,      /* Pawn trade */
-    att_black_passing,                /* En Passant Capture */
-    att_black_knights_white_pawns,
-    att_black_bishops_white_pawns,
-    att_black_rooks_white_pawns,
-    att_black_queens_white_pawns,
-    att_black_kings_white_pawns,
+        /* 25-30: MVV = Knight Captures (LVA: Pawn -> Knight -> Bishop -> Rook -> Queen -> King) */
+        [25] = &&label_att_white_pawns_black_knights,
+        [26] = &&label_att_white_knights_black_knights,
+        [27] = &&label_att_white_bishops_black_knights,
+        [28] = &&label_att_white_rooks_black_knights,
+        [29] = &&label_att_white_queens_black_knights,
+        [30] = &&label_att_white_kings_black_knights,
 
-    /* 38-39: Castling Rights */
-    mov_black_short_castle,
-    mov_black_long_castle,
+        /* 31-37: MVV = Pawn Captures & En Passant */
+        [31] = &&label_att_white_pawns_black_pawns,
+        [32] = &&label_att_white_passing,
+        [33] = &&label_att_white_knights_black_pawns,
+        [34] = &&label_att_white_bishops_black_pawns,
+        [35] = &&label_att_white_rooks_black_pawns,
+        [36] = &&label_att_white_queens_black_pawns,
+        [37] = &&label_att_white_kings_black_pawns,
 
-    /* 40: Deferred Negative-SEE Tactical Moves */
-    promote_black_pawns_sacrifice,
+        /* 38-39: Castling Rights */
+        [38] = &&label_mov_white_short_castle,
+        [39] = &&label_mov_white_long_castle,
 
-    /* STAGE 3: STRATEGIC & QUIET MOVES (Indices 41..62) */
+        /* 40: Deferred Negative-SEE Tactical Moves */
+        [40] = &&label_promote_white_pawns_sacrifice,
 
-    /* 41-43: Quiet Pawns (Safe -> Neutral -> Open) */
-    mov_black_pawns_safe,
-    mov_black_pawns_neutral,
-    mov_black_pawns_open,
+        /* STAGE 3: STRATEGIC & QUIET MOVES (Indices 41..62) */
 
-    /* 44-46: Quiet Knights (Safe -> Neutral -> Open) */
-    mov_black_knights_safe,
-    mov_black_knights_neutral,
-    mov_black_knights_open,
+        /* 41-43: Quiet Pawns (Safe -> Neutral -> Open) */
+        [41] = &&label_mov_white_pawns_safe,
+        [42] = &&label_mov_white_pawns_neutral,
+        [43] = &&label_mov_white_pawns_open,
 
-    /* 47-49: Quiet Bishops (Safe -> Neutral -> Open) */
-    mov_black_bishops_safe,
-    mov_black_bishops_neutral,
-    mov_black_bishops_open,
+        /* 44-46: Quiet Knights (Safe -> Neutral -> Open) */
+        [44] = &&label_mov_white_knights_safe,
+        [45] = &&label_mov_white_knights_neutral,
+        [46] = &&label_mov_white_knights_open,
 
-    /* 50-52: Quiet Rooks (Safe -> Neutral -> Open) */
-    mov_black_rooks_safe,
-    mov_black_rooks_neutral,
-    mov_black_rooks_open,
+        /* 47-49: Quiet Bishops (Safe -> Neutral -> Open) */
+        [47] = &&label_mov_white_bishops_safe,
+        [48] = &&label_mov_white_bishops_neutral,
+        [49] = &&label_mov_white_bishops_open,
 
-    /* 53-55: Quiet Queens (Safe -> Neutral -> Open) */
-    mov_black_queens_safe,
-    mov_black_queens_neutral,
-    mov_black_queens_open,
+        /* 50-52: Quiet Rooks (Safe -> Neutral -> Open) */
+        [50] = &&label_mov_white_rooks_safe,
+        [51] = &&label_mov_white_rooks_neutral,
+        [52] = &&label_mov_white_rooks_open,
 
-    /* 56-57: Quiet Kings (Safe -> Neutral) */
-    mov_black_kings_safe,
-    mov_black_kings_neutral,
+        /* 53-55: Quiet Queens (Safe -> Neutral -> Open) */
+        [53] = &&label_mov_white_queens_safe,
+        [54] = &&label_mov_white_queens_neutral,
+        [55] = &&label_mov_white_queens_open,
 
-    /* 58-62: Quiet Sacrifices */
-    mov_black_pawns_sacrifice,
-    mov_black_knights_sacrifice,
-    mov_black_bishops_sacrifice,
-    mov_black_rooks_sacrifice,
-    mov_black_queens_sacrifice
-};
+        /* 56-57: Quiet Kings (Safe -> Neutral) */
+        [56] = &&label_mov_white_kings_safe,
+        [57] = &&label_mov_white_kings_neutral,
+
+        /* 58-62: Quiet Sacrifices */
+        [58] = &&label_mov_white_pawns_sacrifice,
+        [59] = &&label_mov_white_knights_sacrifice,
+        [60] = &&label_mov_white_bishops_sacrifice,
+        [61] = &&label_mov_white_rooks_sacrifice,
+        [62] = &&label_mov_white_queens_sacrifice
+    };
+
+    /* ------------------------------------------------------------------ */
+    /* LSB COMPUTED GOTO DISPATCH LOOP                                    */
+    /* ------------------------------------------------------------------ */
+    while (picker->generator_bitfield != 0ULL) {
+        /* Extract lowest set bit index in 1 CPU cycle */
+        uint32_t gen_index = _tzcnt_u64(picker->generator_bitfield);
+
+        /* Indirect jump directly to micro-generator label */
+        goto *white_gen_labels[gen_index];
+
+        /* ============================================================= */
+        /* SUB-GENERATOR LABELS (64-byte Cache-Line Aligned)             */
+        /* ============================================================= */
+
+        __asm__ volatile (".p2align 6");
+        label_promote_white_pawns_black_queens:
+            /* Generate winning pawn promotions capturing queens */
+            // ...
+            goto next_generator;
+
+        __asm__ volatile (".p2align 6");
+        label_promote_white_pawns_black_rooks:
+            /* Generate winning pawn promotions capturing rooks */
+            // ...
+            goto next_generator;
+
+        /* ... [Sub-generator labels 2 through 61] ... */
+
+        __asm__ volatile (".p2align 6");
+        label_mov_white_queens_sacrifice:
+            /* Generate quiet queen sacrifices */
+            // ...
+            goto next_generator;
+
+    next_generator:
+        /* Reset active generator bit once bitboard target cursors exhaust */
+        if (picker->tos == 0ULL && picker->froms == 0ULL) {
+            picker->generator_bitfield = _blsr_u64(picker->generator_bitfield);
+        }
+    }
+
+    return MOVE_NONE;
+}
 ```
 
 \---
 
 ## 6\. Lazy Short-Circuiting Efficiency Under MTD(f)
 
-Under Parallel Split-Staged MTD(f), every search call evaluates a tight zero-window null proposition ($
+Under Parallel Split-Staged MTD(f), every tree traversal evaluates a tight zero-window proposition ($
 
 lpha = \\gamma - 1,eta = \\gamma$).
 
-In a well-ordered search tree, Stage 1 (PV/TT Candidate Zone) produces a fail-high ($\\ge \\gamma$) on \~85–90% of nodes. When Stage 1 fails high, the node returns immediately. **Stages 2, 3, and 4 are never initialized, generated, or executed**, preserving maximum nodes-per-second (NPS) throughput across all 16 AMD Zen 5 worker threads.
+In a well-ordered search tree, Stage 1 (PV/TT Candidate Zone) produces a fail-high ($\\ge \\gamma$) on \~85–90% of nodes. When Stage 1 fails high, the node returns immediately. **Stages 2, 3, and 4 are never initialized, generated, or executed**, preserving maximum nodes-per-second (NPS) horsepower across all 16 Zen 5 worker threads.
 
