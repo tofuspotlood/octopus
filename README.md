@@ -1,6 +1,6 @@
 # Octopus Chess Engine Ecosystem
 
-**Octopus** is a high-performance, hardware-transparent chess engine ecosystem designed from the ground up for modern workstations featuring **AMD Zen 5 ("Strix Halo")** microarchitectures. Built entirely in C11, the project pairs an advanced neural evaluation pipeline with multi-threaded zero-window search drivers, hardware-accelerated bitboard manipulation routines, and lockless memory pools.
+**Octopus** is a high-performance, hardware-transparent chess engine ecosystem designed from the ground up for modern workstations. Built entirely in C11, the project pairs an advanced neural evaluation pipeline with multi-threaded zero-window search drivers, hardware-accelerated bitboard manipulation routines, and lockless memory pools.
 
 \---
 
