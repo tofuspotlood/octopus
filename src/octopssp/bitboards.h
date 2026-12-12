@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <immintrin.h>
 #include "types.h"
+#include "macro_utils.h"
 
 /* External Shift and Mask Arrays for Rotated Line Slicing (64-byte Aligned) */
 extern const uint8_t file_shr[64];

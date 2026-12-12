@@ -5,7 +5,6 @@
  * ========================================================================= */
 
 #include "bitboards.h"
-#include "macro_utils.h"
 #include <stdalign.h>
 #include <stdlib.h>
 
