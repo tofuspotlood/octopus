@@ -94,3 +94,6 @@ clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."
 
+distclean: clean
+	rm -rf .aider*
+	@echo "Cleaned agent artifacts."
