@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/octopssp/bitboards.h - Layer 2: BITBOARDS & LINE-SLICING
+ * src/octopssp/bitboards.h - Layer 2: BITBOARDS & LINE-SLICING (Fixed v3)
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -10,33 +10,33 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <immintrin.h>
+#include <stdalign.h>
 #include "types.h"
-#include "macro_utils.h"
 
-/* External Shift and Mask Arrays for Rotated Line Slicing (64-byte Aligned) */
-extern const uint8_t file_shr[64];
-extern const uint8_t a1h8_shr[64];
-extern const uint8_t a1h8_mask[64];
-extern const uint8_t a8h1_shr[64];
-extern const uint8_t a8h1_mask[64];
+/* External Shift and Mask Arrays for Rotated Line Slicing (64-Byte Aligned) */
+extern alignas(64) const uint8_t file_shr[64];
+extern alignas(64) const uint8_t a1h8_shr[64];
+extern alignas(64) const uint8_t a1h8_mask[64];
+extern alignas(64) const uint8_t a8h1_shr[64];
+extern alignas(64) const uint8_t a8h1_mask[64];
 
-/* External XOR Update Masks for Rotated Bitboards */
-extern const bitboard_t file_lomask[64];
-extern const bitboard_t a1h8_lomask[64];
-extern const bitboard_t a8h1_lomask[64];
+/* External Precomputed Rotated Bitboard Update Masks (64-Byte Aligned) */
+extern alignas(64) const bitboard_t file_lomask[64];
+extern alignas(64) const bitboard_t a1h8_lomask[64];
+extern alignas(64) const bitboard_t a8h1_lomask[64];
 
-/* Precomputed Ray Between Matrix */
-extern bitboard_t ray_between[64][64];
+/* External Static Ray Lookups (64-Byte Aligned) */
+extern alignas(64) bitboard_t ray_between[64][64];
 
-/* External Attack Tables */
-extern bitboard_t knight_attacks[64];
-extern bitboard_t king_attacks[64];
-extern bitboard_t pawn_attacks[2][64];
+/* External Precomputed 2D Attack Tables (64-Byte Aligned) */
+extern alignas(64) bitboard_t rank_attacks[256][64];
+extern alignas(64) bitboard_t file_attacks[256][64];
+extern alignas(64) bitboard_t a1h8_attacks[256][64];
+extern alignas(64) bitboard_t a8h1_attacks[256][64];
 
-extern bitboard_t rank_attacks[256][64];
-extern bitboard_t file_attacks[256][64];
-extern bitboard_t a1h8_attacks[256][64];
-extern bitboard_t a8h1_attacks[256][64];
+extern alignas(64) bitboard_t knight_attacks[64];
+extern alignas(64) bitboard_t king_attacks[64];
+extern alignas(64) bitboard_t pawn_attacks[2][64];
 
 /* 64-Bit Hardware Intrinsic Wrappers */
 static inline uint32_t octopssp_tzcnt_u64(bitboard_t b) {
@@ -47,16 +47,15 @@ static inline bitboard_t octopssp_blsr_u64(bitboard_t b) {
     return _blsr_u64(b);
 }
 
-static inline uint32_t octopssp_popcnt64(bitboard_t b) {
+static inline uint32_t octopssp_popcnt_u64(bitboard_t b) {
     return (uint32_t)_mm_popcnt_u64(b);
 }
 
-/* Compatibility Macros & Inline Functions */
-static inline int bitcount(bitboard_t b) {
+static inline int octopssp_bitcount_u64(bitboard_t b) {
     return (int)_mm_popcnt_u64(b);
 }
 
-static inline int bsf(bitboard_t b) {
+static inline int octopssp_bsf_u64(bitboard_t b) {
     return (int)_tzcnt_u64(b);
 }
 
@@ -70,16 +69,11 @@ static inline int bsf(bitboard_t b) {
 #define A8H1_VECTOR(a, b) (((b)->a8h1_pieces >> a8h1_shr[(a)]) & a8h1_mask[(a)])
 
 /* Direct Branchless 2D Ray Attack Lookups */
-#define GET_ROOK_ATTACKS(f, brd) \
-    (rank_attacks[RANK_VECTOR(f, brd)][f] | file_attacks[FILE_VECTOR(f, brd)][f])
+#define GET_ROOK_ATTACKS(f, brd)     (rank_attacks[RANK_VECTOR(f, brd)][f] | file_attacks[FILE_VECTOR(f, brd)][f])
+#define GET_BISHOP_ATTACKS(f, brd)   (a1h8_attacks[A1H8_VECTOR(f, brd)][f] | a8h1_attacks[A8H1_VECTOR(f, brd)][f])
+#define GET_QUEEN_ATTACKS(f, brd)    (GET_ROOK_ATTACKS(f, brd) | GET_BISHOP_ATTACKS(f, brd))
 
-#define GET_BISHOP_ATTACKS(f, brd) \
-    (a1h8_attacks[A1H8_VECTOR(f, brd)][f] | a8h1_attacks[A8H1_VECTOR(f, brd)][f])
-
-#define GET_QUEEN_ATTACKS(f, brd) \
-    (GET_ROOK_ATTACKS(f, brd) | GET_BISHOP_ATTACKS(f, brd))
-
-/* Function Declarations */
+/* Master Bitboard Initializer Declaration */
 void octopssp_init_bitboards(void);
 
 /* Perspective-Split Node Pin Initializers (Compiled via bitboards_impl.h) */
