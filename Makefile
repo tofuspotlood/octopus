@@ -20,19 +20,30 @@ BUILD_DIR := build
 BIN_DIR := bin
 
 # Source files
-KERNEL_SRCS := $(OCTOPSSP_DIR)/bitboards.c
-TEST_LAYER2_SRC := $(TESTS_DIR)/test_bitboards.c
+LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c
+LAYER3_SRCS := $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c
+
+TEST_LAYER2_SRC  := $(TESTS_DIR)/test_bitboards.c
+TEST_PRNG_SRC    := $(TESTS_DIR)/test_prng.c
+TEST_ZOBRIST_SRC := $(TESTS_DIR)/test_zobrist.c
 
 # Object files
-KERNEL_OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(KERNEL_SRCS))
-TEST_LAYER2_OBJ := $(BUILD_DIR)/tests/test_bitboards.o
+LAYER2_OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LAYER2_SRCS))
+PRNG_OBJ    := $(BUILD_DIR)/prng.o
+ZOBRIST_OBJ := $(BUILD_DIR)/octopssp/zobrist.o
+
+TEST_LAYER2_OBJ  := $(BUILD_DIR)/tests/test_bitboards.o
+TEST_PRNG_OBJ    := $(BUILD_DIR)/tests/test_prng.o
+TEST_ZOBRIST_OBJ := $(BUILD_DIR)/tests/test_zobrist.o
 
 # Output Binaries
-TEST_LAYER2_BIN := $(BIN_DIR)/test_bitboards
+TEST_LAYER2_BIN  := $(BIN_DIR)/test_bitboards
+TEST_PRNG_BIN    := $(BIN_DIR)/test_prng
+TEST_ZOBRIST_BIN := $(BIN_DIR)/test_zobrist
 
-.PHONY: all test test_layer2 clean dirs
+.PHONY: all test test_layer2 test_layer3 clean dirs
 
-all: dirs test_layer2
+all: dirs test_layer2 test_layer3
 
 # Build directories
 dirs:
@@ -48,22 +59,41 @@ $(BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Link Layer 2 test binary
-$(TEST_LAYER2_BIN): $(KERNEL_OBJS) $(TEST_LAYER2_OBJ)
+$(TEST_LAYER2_BIN): $(LAYER2_OBJS) $(TEST_LAYER2_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-# Target: Build and run Layer 2 tests
-test: test_layer2
+# Link Layer 3 test binaries
+$(TEST_PRNG_BIN): $(PRNG_OBJ) $(TEST_PRNG_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(TEST_ZOBRIST_BIN): $(ZOBRIST_OBJ) $(PRNG_OBJ) $(TEST_ZOBRIST_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+# Target: Build and run all tests
+test: test_layer2 test_layer3
+	@echo "Running all OctoPSSP Unit Tests..."
+	@./$(TEST_LAYER2_BIN)
+	@./$(TEST_PRNG_BIN)
+	@./$(TEST_ZOBRIST_BIN)
+
+# Target: Build Layer 2 tests
+test_layer2: dirs $(TEST_LAYER2_BIN)
 	@echo "Running OctoPSSP Layer 2 Unit Tests..."
 	@./$(TEST_LAYER2_BIN)
 
-test_layer2: dirs $(TEST_LAYER2_BIN)
+# Target: Build Layer 3 tests
+test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
+	@echo "Running OctoPSSP Layer 3 Unit Tests..."
+	@./$(TEST_PRNG_BIN)
+	@./$(TEST_ZOBRIST_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."
 
-distclean: clean 
-	rm -rf .aider* 
-	@echo "Cleaned AI agent caches."
-
+distclean: clean
+	rm -rf .aider*
+	@echo "Cleaned agent artifacts."
