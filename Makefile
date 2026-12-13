@@ -8,7 +8,7 @@ CC ?= gcc
 CFLAGS ?= -std=c11 -O3 -Wall -Wextra -pedantic \
           -march=znver5 -mavx512f -mavx512bw -mavx512dq -mavx512vnni \
           -mbmi -mbmi2 -mpopcnt \
-          -Isrc -Isrc/octopssp
+          -Isrc/include -Isrc/octopssp/include
 
 LDFLAGS ?= -lm -lpthread
 
