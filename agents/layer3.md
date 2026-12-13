@@ -2,25 +2,25 @@
 
 ## 1. Architectural Role & Module Boundaries
 Layer 3 defines the lockless, color-partitioned Transposition Table (TT) and Quiescent Transposition Table (QTT) memory substrate for the OctoPSSP search kernel. 
-Dependencies flow strictly top-down: Layer 3 depends ONLY on Layer 2 (`bitboards.h`) and Layer 1 (`types.h`). Upward includes (to Layer 4 `moves.h` or Layer 6 `search.h`) are strictly FORBIDDEN.
+Dependencies flow strictly top-down: Layer 3 depends ONLY on Layer 2 (`bitboards.h`), Layer 1 (`types.h`), and `macro_utils.h`. Upward includes (to Layer 4 `moves.h` or Layer 6 `search.h`) are strictly FORBIDDEN.
 
 ---
 
 ## 2. Non-Negotiable Invariants (DO NOT REFACTOR)
 
-### INVARIANT 1: Physical Color Segregation
+### INVARIANT 1: Physical Color Segregation & Perspective-Split Macro DSL
 - Mainline search memory (depth d >= 1) MUST be physically split into two independent memory pools: `tt_white` and `tt_black`.
 - Quiescence search memory (depth d <= 0) MUST be physically split into two independent memory pools: `qtt_white` and `qtt_black`.
-- FORBIDDEN: Combining White and Black entries into a single unified global hash table.
-- Rationale: Working set isolation prevents high-frequency tactical churn on one side from evicting stable PV bounds for the opponent, and eliminates cross-ply CPU L1/L2/L3 cache-line false sharing during Lazy SMP traversal.
+- Perspective-split functions MUST be emitted via the C Preprocessor File Re-Inclusion Pattern (`#define PLAYER_COLOR white`, `#include "tt_impl.h"`, `#undef PLAYER_COLOR`) utilizing the `PLAYER(name)` macro DSL (`macro_utils.h`).
+- FORBIDDEN: Combining White and Black entries into a single unified global hash table or using runtime conditional `if (side == COLOR_WHITE)` checks.
 
 ### INVARIANT 2: Zero Side-to-Move Payload Bits
-- Table selection is implicitly resolved by the specialized search caller (`mtd_search_white` probes `tt_white`).
+- Table selection is implicitly resolved by the specialized search caller (`mtd_search_white` probes `tt_white` via `PLAYER(octopssp_tt_probe)`).
 - FORBIDDEN: Storing a side-to-move bit or toggling side-to-move Zobrist keys in entry payloads.
 
 ### INVARIANT 3: Lockless 16-Byte XOR Entry Verification
-- Entries MUST use 16-byte aligned structures (`tt_entry_t`).
-- Buckets MUST contain exactly 4 associative entry slots, cache-line aligned to 64 bytes (`alignas(64)`), typed as `tt_bucket_t`.
+- Entries MUST use 16-byte aligned structures (`tt_entry_t` / `qtt_entry_t`).
+- Buckets MUST contain exactly 4 associative entry slots, cache-line aligned to 64 bytes (`alignas(64)`), typed as `tt_bucket_t` / `qtt_bucket_t`.
 - Integrity verification MUST use XOR encoding: `key_xor_data == zobrist_key ^ payload_64`.
 - FORBIDDEN: Adding `pthread_mutex_t`, `std::mutex`, or atomic locking primitives to hash table probe/write loops.
 
@@ -43,9 +43,9 @@ typedef struct {
     uint64_t payload_64;   /* Packed payload fields */
 } tt_entry_t;
 
-typedef struct {
-    tt_entry_t slots[4];
-} alignas(64) tt_bucket_t;
+typedef struct alignas(64) {
+    tt_entry_t slots[TT_BUCKET_SIZE];
+} tt_bucket_t;
 ```
 
 ### B. Payload Bit-Packing Spec (64 Bits Total)
@@ -58,33 +58,37 @@ typedef struct {
 
 ---
 
-## 4. Required C11 Function Signatures
+## 4. Required C11 Macro DSL Signatures
 
-### Memory Allocation & Lifecycle (`tt.c` & `qtt.c`)
+### Template Header (`tt_impl.h` / `qtt_impl.h`)
 ```c
-void octopssp_tt_init(size_t size_mb);
-void octopssp_tt_free(void);
-void octopssp_tt_clear(void);
+#if defined(PLAYER_COLOR)
 
-void octopssp_qtt_init(size_t size_mb);
-void octopssp_qtt_free(void);
-void octopssp_qtt_clear(void);
+static inline bool PLAYER(octopssp_tt_probe)(uint64_t zobrist_key, uint16_t* move, int16_t* score, int16_t* static_eval, int8_t* depth, uint8_t* bound, uint8_t gen) {
+    return octopssp_tt_probe_generic(PLAYER(tt), zobrist_key, move, score, static_eval, depth, bound, gen);
+}
+
+static inline void PLAYER(octopssp_tt_write)(uint64_t zobrist_key, uint16_t move, int16_t score, int16_t static_eval, int8_t depth, uint8_t bound, uint8_t gen) {
+    octopssp_tt_write_generic(PLAYER(tt), zobrist_key, move, score, static_eval, depth, bound, gen);
+}
+
+#endif
 ```
 
-### Color-Specialized Probes & Writes
+### Master Header Expansion (`tt.h` / `qtt.h`)
 ```c
-/* Main TT Interface */
-bool octopssp_tt_probe_white(uint64_t zobrist_key, uint16_t* move, int16_t* score, int16_t* static_eval, int8_t* depth, uint8_t* bound, uint8_t gen);
-void octopssp_tt_write_white(uint64_t zobrist_key, uint16_t move, int16_t score, int16_t static_eval, int8_t depth, uint8_t bound, uint8_t gen);
+/* White Specialization */
+#define PLAYER_COLOR white
+#define OPPONENT_COLOR black
+#include "tt_impl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
 
-bool octopssp_tt_probe_black(uint64_t zobrist_key, uint16_t* move, int16_t* score, int16_t* static_eval, int8_t* depth, uint8_t* bound, uint8_t gen);
-void octopssp_tt_write_black(uint64_t zobrist_key, uint16_t move, int16_t score, int16_t static_eval, int8_t depth, uint8_t bound, uint8_t gen);
-
-/* Quiescent TT Interface */
-bool octopssp_qtt_probe_white(uint64_t zobrist_key, uint16_t* move, int16_t* score, int16_t* static_eval, int8_t* depth, uint8_t* bound, uint8_t gen);
-void octopssp_qtt_write_white(uint64_t zobrist_key, uint16_t move, int16_t score, int16_t static_eval, int8_t depth, uint8_t bound, uint8_t gen);
-
-bool octopssp_qtt_probe_black(uint64_t zobrist_key, uint16_t* move, int16_t* score, int16_t* static_eval, int8_t* depth, uint8_t* bound, uint8_t gen);
-void octopssp_qtt_write_black(uint64_t zobrist_key, uint16_t move, int16_t score, int16_t static_eval, int8_t depth, uint8_t bound, uint8_t gen);
+/* Black Specialization */
+#define PLAYER_COLOR black
+#define OPPONENT_COLOR white
+#include "tt_impl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
 ```
 
