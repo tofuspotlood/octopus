@@ -12,21 +12,8 @@
 #include <stddef.h>
 #include <stdalign.h>
 
-#if __has_include("../macro_utils.h")
-#include "../macro_utils.h"
-#elif __has_include("macro_utils.h")
 #include "macro_utils.h"
-#else
-#include "../src/octopssp/macro_utils.h"
-#endif
-
-#if __has_include("../types.h")
-#include "../types.h"
-#elif __has_include("types.h")
 #include "types.h"
-#else
-#include "../src/types.h"
-#endif
 
 #define TT_BUCKET_SIZE 4
 
