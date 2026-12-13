@@ -21,25 +21,30 @@ BIN_DIR := bin
 
 # Source files
 LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c
-LAYER3_SRCS := $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c
+LAYER3_SRCS := $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 
 TEST_LAYER2_SRC  := $(TESTS_DIR)/test_bitboards.c
 TEST_PRNG_SRC    := $(TESTS_DIR)/test_prng.c
 TEST_ZOBRIST_SRC := $(TESTS_DIR)/test_zobrist.c
+TEST_TT_SRC      := $(TESTS_DIR)/test_tt.c
 
 # Object files
 LAYER2_OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LAYER2_SRCS))
 PRNG_OBJ    := $(BUILD_DIR)/prng.o
 ZOBRIST_OBJ := $(BUILD_DIR)/octopssp/zobrist.o
+TT_OBJ      := $(BUILD_DIR)/octopssp/tt.o
+QTT_OBJ     := $(BUILD_DIR)/octopssp/qtt.o
 
 TEST_LAYER2_OBJ  := $(BUILD_DIR)/tests/test_bitboards.o
 TEST_PRNG_OBJ    := $(BUILD_DIR)/tests/test_prng.o
 TEST_ZOBRIST_OBJ := $(BUILD_DIR)/tests/test_zobrist.o
+TEST_TT_OBJ      := $(BUILD_DIR)/tests/test_tt.o
 
 # Output Binaries
 TEST_LAYER2_BIN  := $(BIN_DIR)/test_bitboards
 TEST_PRNG_BIN    := $(BIN_DIR)/test_prng
 TEST_ZOBRIST_BIN := $(BIN_DIR)/test_zobrist
+TEST_TT_BIN      := $(BIN_DIR)/test_tt
 
 .PHONY: all test test_layer2 test_layer3 clean dirs
 
@@ -72,12 +77,17 @@ $(TEST_ZOBRIST_BIN): $(ZOBRIST_OBJ) $(PRNG_OBJ) $(TEST_ZOBRIST_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+$(TEST_TT_BIN): $(TT_OBJ) $(QTT_OBJ) $(TEST_TT_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Target: Build and run all tests
 test: test_layer2 test_layer3
 	@echo "Running all OctoPSSP Unit Tests..."
 	@./$(TEST_LAYER2_BIN)
 	@./$(TEST_PRNG_BIN)
 	@./$(TEST_ZOBRIST_BIN)
+	@./$(TEST_TT_BIN)
 
 # Target: Build Layer 2 tests
 test_layer2: dirs $(TEST_LAYER2_BIN)
@@ -85,15 +95,13 @@ test_layer2: dirs $(TEST_LAYER2_BIN)
 	@./$(TEST_LAYER2_BIN)
 
 # Target: Build Layer 3 tests
-test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
+test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN) $(TEST_TT_BIN)
 	@echo "Running OctoPSSP Layer 3 Unit Tests..."
 	@./$(TEST_PRNG_BIN)
 	@./$(TEST_ZOBRIST_BIN)
+	@./$(TEST_TT_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."
 
-distclean: clean
-	rm -rf .aider*
-	@echo "Cleaned agent artifacts."
