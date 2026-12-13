@@ -4,9 +4,10 @@
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
-#include "tt.h"
 #include <stdlib.h>
 #include <string.h>
+
+#include "tt.h"
 
 tt_bucket_t *tt_white = NULL;
 tt_bucket_t *tt_black = NULL;

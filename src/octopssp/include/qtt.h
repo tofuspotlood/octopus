@@ -22,7 +22,7 @@ typedef struct {
     uint64_t payload_64;   /* Packed payload fields */
 } qtt_entry_t;
 
-typedef struct alignas(64) {
+typedef struct {
     qtt_entry_t slots[QTT_BUCKET_SIZE];
 } qtt_bucket_t;
 
