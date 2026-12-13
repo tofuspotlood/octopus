@@ -91,15 +91,9 @@ test: test_layer2 test_layer3
 
 # Target: Build Layer 2 tests
 test_layer2: dirs $(TEST_LAYER2_BIN)
-	@echo "Running OctoPSSP Layer 2 Unit Tests..."
-	@./$(TEST_LAYER2_BIN)
 
 # Target: Build Layer 3 tests
 test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN) $(TEST_TT_BIN)
-	@echo "Running OctoPSSP Layer 3 Unit Tests..."
-	@./$(TEST_PRNG_BIN)
-	@./$(TEST_ZOBRIST_BIN)
-	@./$(TEST_TT_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)

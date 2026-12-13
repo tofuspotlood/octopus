@@ -11,8 +11,8 @@
 #include <assert.h>
 #include <string.h>
 
-#include "../src/types.h"
-#include "../src/octopssp/bitboards.h"
+#include "types.h"
+#include "bitboards.h"
 
 static int tests_run = 0;
 static int tests_passed = 0;
