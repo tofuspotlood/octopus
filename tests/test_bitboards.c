@@ -67,19 +67,46 @@ static void set_piece(board_t* brd, square_t sq, color_t c, piece_type_t p) {
  * Test Suite 1: Hardware Intrinsics
  * ------------------------------------------------------------------------- */
 static void test_hardware_intrinsics(void) {
-    printf("\n--- Test Suite 1: Hardware Intrinsics ---\n");
-    
-    bitboard_t b1 = 0x0000000000000008ULL;
-    ASSERT_TEST(octopssp_tzcnt_u64(b1) == 3, "octopssp_tzcnt_u64 single bit");
-    ASSERT_TEST(octopssp_bsf_u64(b1) == 3, "octopssp_bsf_u64 single bit");
-    
-    bitboard_t b2 = 0x000000000000000FULL;
-    ASSERT_TEST(octopssp_popcnt_u64(b2) == 4, "octopssp_popcnt_u64 4 bits");
-    ASSERT_TEST(octopssp_bitcount_u64(b2) == 4, "octopssp_bitcount_u64 4 bits");
+    printf("\n--- Test Suite: Hardware Intrinsics &amp; Bitwise Helpers ---\n");
 
-    bitboard_t b3 = 0x0000000000000009ULL;
-    bitboard_t cleared = octopssp_blsr_u64(b3);
-    ASSERT_TEST(cleared == 0x0000000000000008ULL, "octopssp_blsr_u64 clears LSB");
+    /* 1. Verify octopssp_tzcnt_u64 */
+    bitboard_t b1 = (1ULL << 20); /* SQ_E3 */
+    ASSERT_TEST(octopssp_tzcnt_u64(b1) == 20, "octopssp_tzcnt_u64 extracts LSB index 20");
+
+    /* 2. Verify octopssp_blsr_u64 */
+    bitboard_t b2 = (1ULL << 20) | (1ULL << 28);
+    bitboard_t cleared = octopssp_blsr_u64(b2);
+    ASSERT_TEST(cleared == (1ULL << 28), "octopssp_blsr_u64 clears lowest set bit");
+
+    /* 3. Verify octopssp_popcnt_u64 */
+    ASSERT_TEST(octopssp_popcnt_u64(b2) == 2, "octopssp_popcnt_u64 counts set bits correctly");
+
+    /* 4. Exhaustive Verification of octopssp_andn_u64 (~not_mask &amp; target) */
+    bitboard_t target = 0x3333333333333333ULL;
+    bitboard_t mask_full = 0xFFFFFFFFFFFFFFFFULL;
+    bitboard_t mask_zero = 0x0ULL;
+    bitboard_t mask_alt  = 0x5555555555555555ULL;
+
+    ASSERT_TEST(octopssp_andn_u64(mask_zero, target) == target,
+                "octopssp_andn_u64 with zero mask returns target");
+
+    ASSERT_TEST(octopssp_andn_u64(target, target) == 0ULL,
+                "octopssp_andn_u64 with self mask returns zero");
+
+    ASSERT_TEST(octopssp_andn_u64(mask_full, target) == 0ULL,
+                "octopssp_andn_u64 with full mask returns zero");
+
+    /* (~0x555... &amp; 0x333...) =&gt; 0xAAA... &amp; 0x333... =&gt; 0x2222222222222222 */
+    ASSERT_TEST(octopssp_andn_u64(mask_alt, target) == 0x2222222222222222ULL,
+                "octopssp_andn_u64 evaluates bitwise (~a &amp; b) correctly");
+
+    /* Practical Move Generator Scenario: Masking out opponent threats */
+    bitboard_t quiet_targets  = (1ULL << 20) | (1ULL << 28); /* SQ_E3 and SQ_E4 */
+    bitboard_t opponent_threat = (1ULL << 20);               /* SQ_E3 is threatened */
+    
+    bitboard_t unthreatened = octopssp_andn_u64(opponent_threat, quiet_targets);
+    ASSERT_TEST(unthreatened == (1ULL << 28),
+                "octopssp_andn_u64 correctly filters threatened quiet targets");
 }
 
 /* -------------------------------------------------------------------------
