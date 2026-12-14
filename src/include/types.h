@@ -67,7 +67,7 @@ typedef struct state_info state_info_t;
 #ifndef OCTOPSSP_BOARD_T_DEFINED
 #define OCTOPSSP_BOARD_T_DEFINED
 typedef struct board_s {
-    /* Piece Bitboards (White) */
+    /* 1. Piece Bitboards (White) */
     bitboard pawns_white;
     bitboard knights_white;
     bitboard bishops_white;
@@ -75,7 +75,7 @@ typedef struct board_s {
     bitboard queens_white;
     bitboard king_white;
 
-    /* Piece Bitboards (Black) */
+    /* 2. Piece Bitboards (Black) */
     bitboard pawns_black;
     bitboard knights_black;
     bitboard bishops_black;
@@ -83,21 +83,42 @@ typedef struct board_s {
     bitboard queens_black;
     bitboard king_black;
 
-    /* Color & Total Occupancies */
+    /* 3. Color & Total Occupancies */
     bitboard all_pieces_white;
     bitboard all_pieces_black;
     bitboard all_pieces;
 
-    /* Rotated Occupancies for Line Slicing */
+    /* 4. Rotated Occupancies for Line Slicing */
     bitboard file_pieces;
     bitboard a1h8_pieces;
     bitboard a8h1_pieces;
 
-    /* Node Metadata (Pins) */
+    /* 5. Per-Piece-Type Attack Bitboards (White) */
+    bitboard pawns_attacks_white;
+    bitboard knights_attacks_white;
+    bitboard bishops_attacks_white;
+    bitboard rooks_attacks_white;
+    bitboard queens_attacks_white;
+    bitboard king_attacks_white;
+
+    /* 6. Per-Piece-Type Attack Bitboards (Black) */
+    bitboard pawns_attacks_black;
+    bitboard knights_attacks_black;
+    bitboard bishops_attacks_black;
+    bitboard rooks_attacks_black;
+    bitboard queens_attacks_black;
+    bitboard king_attacks_black;
+
+    /* 7. Aggregated Threat Bitboards */
+    bitboard all_attacks_white;
+    bitboard all_attacks_black;
+
+    /* 8. Dynamic Pin & Hash Metadata */
     bitboard pinned_pieces;
     bitboard pin_ray[64];
+    bitboard zobrist;
 
-    /* MovePicker Generator State Mask */
+    /* 9. MovePicker Generator State Mask */
     uint64_t generator_bitfield;
 } board_t;
 #endif

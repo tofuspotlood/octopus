@@ -1,5 +1,5 @@
 # =========================================================================
-# Makefile - Octopus Chess Engine & OctoPSSP Search Kernel (v4)
+# Makefile - Octopus Chess Engine & OctoPSSP Search Kernel
 # Standard: C11 (-std=c11)
 # Target Architecture: AMD Zen 5 ("Strix Halo" / znver5)
 # =========================================================================
@@ -20,25 +20,25 @@ BUILD_DIR := build
 BIN_DIR := bin
 
 # Source files
-LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c
-LAYER3_SRCS := $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
+LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c $(SRC_DIR)/chess.c $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c
+LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c
 
 TEST_LAYER2_SRC   := $(TESTS_DIR)/test_bitboards.c
+TEST_CHESS_SRC    := $(TESTS_DIR)/test_chess.c
 TEST_PRNG_SRC     := $(TESTS_DIR)/test_prng.c
 TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
 TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 
 # Object files
-LAYER2_OBJS  := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LAYER2_SRCS))
-PRNG_OBJ     := $(BUILD_DIR)/prng.o
-ZOBRIST_OBJ  := $(BUILD_DIR)/octopssp/zobrist.o
+LAYER2_OBJS  := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
 TT_OBJ       := $(BUILD_DIR)/octopssp/tt.o
 QTT_OBJ      := $(BUILD_DIR)/octopssp/qtt.o
 MOVEGENS_OBJ := $(BUILD_DIR)/octopssp/movegens.o
 
 TEST_LAYER2_OBJ   := $(BUILD_DIR)/tests/test_bitboards.o
+TEST_CHESS_OBJ    := $(BUILD_DIR)/tests/test_chess.o
 TEST_PRNG_OBJ     := $(BUILD_DIR)/tests/test_prng.o
 TEST_ZOBRIST_OBJ  := $(BUILD_DIR)/tests/test_zobrist.o
 TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
@@ -46,6 +46,7 @@ TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 
 # Output Binaries
 TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
+TEST_CHESS_BIN    := $(BIN_DIR)/test_chess
 TEST_PRNG_BIN     := $(BIN_DIR)/test_prng
 TEST_ZOBRIST_BIN  := $(BIN_DIR)/test_zobrist
 TEST_TT_BIN       := $(BIN_DIR)/test_tt
@@ -68,20 +69,24 @@ $(BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Link Layer 2 test binary
-$(TEST_LAYER2_BIN): $(LAYER2_OBJS) $(TEST_LAYER2_OBJ)
+# Link Layer 2 test binaries
+$(TEST_LAYER2_BIN): $(BUILD_DIR)/octopssp/bitboards.o $(TEST_LAYER2_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-# Link Layer 3 test binaries
-$(TEST_PRNG_BIN): $(PRNG_OBJ) $(TEST_PRNG_OBJ)
+$(TEST_CHESS_BIN): $(LAYER2_OBJS) $(TEST_CHESS_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-$(TEST_ZOBRIST_BIN): $(ZOBRIST_OBJ) $(PRNG_OBJ) $(TEST_ZOBRIST_OBJ)
+$(TEST_PRNG_BIN): $(BUILD_DIR)/prng.o $(TEST_PRNG_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+$(TEST_ZOBRIST_BIN): $(BUILD_DIR)/octopssp/zobrist.o $(BUILD_DIR)/prng.o $(TEST_ZOBRIST_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+# Link Layer 3 test binary
 $(TEST_TT_BIN): $(TT_OBJ) $(QTT_OBJ) $(TEST_TT_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
@@ -97,16 +102,17 @@ test: test_layer2 test_layer3 test_layer4
 	@echo "  Executing OctoPSSP Core Engine Test Suites         "
 	@echo "====================================================="
 	@./$(TEST_LAYER2_BIN)
+	@./$(TEST_CHESS_BIN)
 	@./$(TEST_PRNG_BIN)
 	@./$(TEST_ZOBRIST_BIN)
 	@./$(TEST_TT_BIN)
 	@./$(TEST_MOVEGENS_BIN)
 
-# Target: Build Layer 2 test binary (compilation only)
-test_layer2: dirs $(TEST_LAYER2_BIN)
+# Target: Build Layer 2 test binaries (compilation only)
+test_layer2: dirs $(TEST_LAYER2_BIN) $(TEST_CHESS_BIN) $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
 
 # Target: Build Layer 3 test binaries (compilation only)
-test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN) $(TEST_TT_BIN)
+test_layer3: dirs $(TEST_TT_BIN)
 
 # Target: Build Layer 4 test binary (compilation only)
 test_layer4: dirs $(TEST_MOVEGENS_BIN)
@@ -114,3 +120,4 @@ test_layer4: dirs $(TEST_MOVEGENS_BIN)
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."
+

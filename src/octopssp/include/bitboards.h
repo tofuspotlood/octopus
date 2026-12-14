@@ -48,7 +48,7 @@ extern alignas(64) bitboard_t king_attacks[64];
 extern alignas(64) bitboard_t pawn_attacks_white[64];
 extern alignas(64) bitboard_t pawn_attacks_black[64];
 
-/* 64-Bit Hardware Intrinsic Wrappers */
+/* 64-Bit Hardware Intrinsic Wrappers & BMI1 / BMI2 Support */
 static inline uint32_t octopssp_tzcnt_u64(bitboard_t b) {
     return (uint32_t)_tzcnt_u64(b);
 }
@@ -69,8 +69,13 @@ static inline int octopssp_bsf_u64(bitboard_t b) {
     return (int)_tzcnt_u64(b);
 }
 
+static inline bitboard_t octopssp_andn_u64(bitboard_t not_mask, bitboard_t target) {
+    return _andn_u64(not_mask, target);
+}
+
 #define LSB(b) ((b) & -(b))
 #define CLR_LSB(b) ((b) = _blsr_u64(b))
+#define ANDN(not_mask, target) octopssp_andn_u64((not_mask), (target))
 
 /* Zero-Arithmetic Rotated Line-Slicing Macros */
 #define RANK_VECTOR(a, b) (((b)->all_pieces >> ((a) & ~7)) & 0xff)
