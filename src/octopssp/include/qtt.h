@@ -127,14 +127,14 @@ static inline void octopssp_qtt_write_generic(qtt_bucket_t *qtt, uint64_t zobris
 /* 1. Compile White Specialization */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#include "qtt_impl.h"
+#include "qtt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 /* 2. Compile Black Specialization */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#include "qtt_impl.h"
+#include "qtt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 

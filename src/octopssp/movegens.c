@@ -16,14 +16,14 @@
 /* 1. Compile White Path */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#include "movegens_impl.h"
+#include "movegens_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 /* 2. Compile Black Path */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#include "movegens_impl.h"
+#include "movegens_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 

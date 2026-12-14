@@ -298,13 +298,13 @@ void octopssp_init_bitboards(void) {
 /* 1. Compile White Specialization */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#include "pinrays.h"
+#include "pinrays_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 /* 2. Compile Black Specialization */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#include "pinrays.h"
+#include "pinrays_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR

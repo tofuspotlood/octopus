@@ -26,20 +26,20 @@
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
 
-#if __has_include("makemove_impl.h")
-#include "makemove_impl.h"
-#elif __has_include("octopssp/include/makemove_impl.h")
-#include "octopssp/include/makemove_impl.h"
+#if __has_include("makemove_tmpl.h")
+#include "makemove_tmpl.h"
+#elif __has_include("octopssp/include/makemove_tmpl.h")
+#include "octopssp/include/makemove_tmpl.h"
 #else
-#include "../makemove_impl.h"
+#include "../makemove_tmpl.h"
 #endif
 
-#if __has_include("unmakemove_impl.h")
-#include "unmakemove_impl.h"
-#elif __has_include("octopssp/include/unmakemove_impl.h")
-#include "octopssp/include/unmakemove_impl.h"
+#if __has_include("unmakemove_tmpl.h")
+#include "unmakemove_tmpl.h"
+#elif __has_include("octopssp/include/unmakemove_tmpl.h")
+#include "octopssp/include/unmakemove_tmpl.h"
 #else
-#include "../unmakemove_impl.h"
+#include "../unmakemove_tmpl.h"
 #endif
 
 #undef PLAYER_COLOR
@@ -51,20 +51,20 @@
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
 
-#if __has_include("makemove_impl.h")
-#include "makemove_impl.h"
-#elif __has_include("octopssp/include/makemove_impl.h")
-#include "octopssp/include/makemove_impl.h"
+#if __has_include("makemove_tmpl.h")
+#include "makemove_tmpl.h"
+#elif __has_include("octopssp/include/makemove_tmpl.h")
+#include "octopssp/include/makemove_tmpl.h"
 #else
-#include "../makemove_impl.h"
+#include "../makemove_tmpl.h"
 #endif
 
-#if __has_include("unmakemove_impl.h")
-#include "unmakemove_impl.h"
-#elif __has_include("octopssp/include/unmakemove_impl.h")
-#include "octopssp/include/unmakemove_impl.h"
+#if __has_include("unmakemove_tmpl.h")
+#include "unmakemove_tmpl.h"
+#elif __has_include("octopssp/include/unmakemove_tmpl.h")
+#include "octopssp/include/unmakemove_tmpl.h"
 #else
-#include "../unmakemove_impl.h"
+#include "../unmakemove_tmpl.h"
 #endif
 
 #undef PLAYER_COLOR

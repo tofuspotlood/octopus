@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/octopssp/bitboards_impl.h - Perspective-Split Macro DSL Template
+ * src/octopssp/pinrays_tmpl.h - Perspective-Split Macro DSL Template
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  *

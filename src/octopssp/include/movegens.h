@@ -45,13 +45,13 @@
 /* Perspective Macro Expansion for Attack Bitboard Updaters */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#include "attack_impl.h"
+#include "attack_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#include "attack_impl.h"
+#include "attack_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
