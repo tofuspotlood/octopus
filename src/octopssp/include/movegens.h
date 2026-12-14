@@ -34,6 +34,27 @@
 #include "../macro_utils.h"
 #endif
 
+#if __has_include("bitboards.h")
+#include "bitboards.h"
+#elif __has_include("octopssp/include/bitboards.h")
+#include "octopssp/include/bitboards.h"
+#else
+#include "../bitboards.h"
+#endif
+
+/* Perspective Macro Expansion for Attack Bitboard Updaters */
+#define PLAYER_COLOR white
+#define OPPONENT_COLOR black
+#include "attack_impl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
+
+#define PLAYER_COLOR black
+#define OPPONENT_COLOR white
+#include "attack_impl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
+
 #define NUM_GENERATORS 63
 
 /* Generator Stage Bitmasks (Indices 0..40 for Stage 2, Indices 41..62 for Stage 3) */
@@ -72,9 +93,36 @@ typedef struct {
     uint16_t tt_move;             /* Hash move searched in Stage 1 to deduplicate */
 } move_picker_t;
 
-/* Inline Stage Initializers (Color-Agnostic) */
-static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, const board_t* brd, uint16_t tt_move) {
-    if (!picker) return;
+/* Inline Color-Specialized Stage Initializers */
+static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+    if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_white(brd);
+    picker->stage = 2;
+    picker->froms = 0ULL;
+    picker->tos = 0ULL;
+    picker->current_from_sq = SQ_NONE;
+    picker->current_flags = FLAG_NORMAL;
+    picker->tt_move = tt_move;
+    picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
+}
+
+static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+    if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_black(brd);
+    picker->stage = 2;
+    picker->froms = 0ULL;
+    picker->tos = 0ULL;
+    picker->current_from_sq = SQ_NONE;
+    picker->current_flags = FLAG_NORMAL;
+    picker->tt_move = tt_move;
+    picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
+}
+
+/* Color-Agnostic Stage Initializers (Default Dual-Refresh Barrier) */
+static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+    if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_white(brd);
+    octopssp_update_attack_bitboards_black(brd);
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
