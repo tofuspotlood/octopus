@@ -1,5 +1,5 @@
 /* =========================================================================
- * tests/test_makemove.c - Layer 4B MakeMove, UnmakeMove & Pin Guard Suite
+ * tests/test_moves.c - Layer 4B MakeMove, UnmakeMove & Pin Guard Suite
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -296,7 +296,7 @@ static void test_unmake_move_roundtrip(void) {
 
 int main(void) {
     printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: MakeMove & Pin Guard Test Suite   \n");
+    printf("  OctoPSSP Kernel: Moves & Pin Guard Test Suite      \n");
     printf("=====================================================\n");
 
     octopssp_init_bitboards();

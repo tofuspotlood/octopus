@@ -30,7 +30,7 @@ TEST_PRNG_SRC     := $(TESTS_DIR)/test_prng.c
 TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
 TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
-TEST_MAKEMOVE_SRC := $(TESTS_DIR)/test_makemove.c
+TEST_MAKEMOVE_SRC := $(TESTS_DIR)/test_moves.c
 
 # Object files
 LAYER2_OBJS   := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
@@ -46,7 +46,7 @@ TEST_PRNG_OBJ     := $(BUILD_DIR)/tests/test_prng.o
 TEST_ZOBRIST_OBJ  := $(BUILD_DIR)/tests/test_zobrist.o
 TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
 TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
-TEST_MAKEMOVE_OBJ := $(BUILD_DIR)/tests/test_makemove.o
+TEST_MAKEMOVE_OBJ := $(BUILD_DIR)/tests/test_moves.o
 
 # Output Binaries
 TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
@@ -55,7 +55,7 @@ TEST_PRNG_BIN     := $(BIN_DIR)/test_prng
 TEST_ZOBRIST_BIN  := $(BIN_DIR)/test_zobrist
 TEST_TT_BIN       := $(BIN_DIR)/test_tt
 TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
-TEST_MAKEMOVE_BIN := $(BIN_DIR)/test_makemove
+TEST_MAKEMOVE_BIN := $(BIN_DIR)/test_moves
 
 .PHONY: all test test_layer2 test_layer3 test_layer4 clean dirs
 
