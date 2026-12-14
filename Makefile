@@ -1,5 +1,5 @@
 # =========================================================================
-# Makefile - Octopus Chess Engine & OctoPSSP Search Kernel
+# Makefile - Octopus Chess Engine & OctoPSSP Search Kernel (v4)
 # Standard: C11 (-std=c11)
 # Target Architecture: AMD Zen 5 ("Strix Halo" / znver5)
 # =========================================================================
@@ -22,33 +22,38 @@ BIN_DIR := bin
 # Source files
 LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c
 LAYER3_SRCS := $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
+LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c
 
-TEST_LAYER2_SRC  := $(TESTS_DIR)/test_bitboards.c
-TEST_PRNG_SRC    := $(TESTS_DIR)/test_prng.c
-TEST_ZOBRIST_SRC := $(TESTS_DIR)/test_zobrist.c
-TEST_TT_SRC      := $(TESTS_DIR)/test_tt.c
+TEST_LAYER2_SRC   := $(TESTS_DIR)/test_bitboards.c
+TEST_PRNG_SRC     := $(TESTS_DIR)/test_prng.c
+TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
+TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
+TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 
 # Object files
-LAYER2_OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LAYER2_SRCS))
-PRNG_OBJ    := $(BUILD_DIR)/prng.o
-ZOBRIST_OBJ := $(BUILD_DIR)/octopssp/zobrist.o
-TT_OBJ      := $(BUILD_DIR)/octopssp/tt.o
-QTT_OBJ     := $(BUILD_DIR)/octopssp/qtt.o
+LAYER2_OBJS  := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(LAYER2_SRCS))
+PRNG_OBJ     := $(BUILD_DIR)/prng.o
+ZOBRIST_OBJ  := $(BUILD_DIR)/octopssp/zobrist.o
+TT_OBJ       := $(BUILD_DIR)/octopssp/tt.o
+QTT_OBJ      := $(BUILD_DIR)/octopssp/qtt.o
+MOVEGENS_OBJ := $(BUILD_DIR)/octopssp/movegens.o
 
-TEST_LAYER2_OBJ  := $(BUILD_DIR)/tests/test_bitboards.o
-TEST_PRNG_OBJ    := $(BUILD_DIR)/tests/test_prng.o
-TEST_ZOBRIST_OBJ := $(BUILD_DIR)/tests/test_zobrist.o
-TEST_TT_OBJ      := $(BUILD_DIR)/tests/test_tt.o
+TEST_LAYER2_OBJ   := $(BUILD_DIR)/tests/test_bitboards.o
+TEST_PRNG_OBJ     := $(BUILD_DIR)/tests/test_prng.o
+TEST_ZOBRIST_OBJ  := $(BUILD_DIR)/tests/test_zobrist.o
+TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
+TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 
 # Output Binaries
-TEST_LAYER2_BIN  := $(BIN_DIR)/test_bitboards
-TEST_PRNG_BIN    := $(BIN_DIR)/test_prng
-TEST_ZOBRIST_BIN := $(BIN_DIR)/test_zobrist
-TEST_TT_BIN      := $(BIN_DIR)/test_tt
+TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
+TEST_PRNG_BIN     := $(BIN_DIR)/test_prng
+TEST_ZOBRIST_BIN  := $(BIN_DIR)/test_zobrist
+TEST_TT_BIN       := $(BIN_DIR)/test_tt
+TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 
-.PHONY: all test test_layer2 test_layer3 clean dirs
+.PHONY: all test test_layer2 test_layer3 test_layer4 clean dirs
 
-all: dirs test_layer2 test_layer3
+all: dirs test_layer2 test_layer3 test_layer4
 
 # Build directories
 dirs:
@@ -81,21 +86,31 @@ $(TEST_TT_BIN): $(TT_OBJ) $(QTT_OBJ) $(TEST_TT_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-# Target: Build and run all tests
-test: test_layer2 test_layer3
-	@echo "Running all OctoPSSP Unit Tests..."
+# Link Layer 4 test binary
+$(TEST_MOVEGENS_BIN): $(LAYER2_OBJS) $(MOVEGENS_OBJ) $(TEST_MOVEGENS_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+# Target: Build dependencies and run all unit tests in a clean sequence
+test: test_layer2 test_layer3 test_layer4
+	@echo "====================================================="
+	@echo "  Executing OctoPSSP Core Engine Test Suites         "
+	@echo "====================================================="
 	@./$(TEST_LAYER2_BIN)
 	@./$(TEST_PRNG_BIN)
 	@./$(TEST_ZOBRIST_BIN)
 	@./$(TEST_TT_BIN)
+	@./$(TEST_MOVEGENS_BIN)
 
-# Target: Build Layer 2 tests
+# Target: Build Layer 2 test binary (compilation only)
 test_layer2: dirs $(TEST_LAYER2_BIN)
 
-# Target: Build Layer 3 tests
+# Target: Build Layer 3 test binaries (compilation only)
 test_layer3: dirs $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN) $(TEST_TT_BIN)
+
+# Target: Build Layer 4 test binary (compilation only)
+test_layer4: dirs $(TEST_MOVEGENS_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."
-

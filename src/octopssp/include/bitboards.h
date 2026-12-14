@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/octopssp/bitboards.h - Layer 2: BITBOARDS & LINE-SLICING (Fixed v3)
+ * src/octopssp/bitboards.h - Layer 2: BITBOARDS & LINE-SLICING
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -9,9 +9,17 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include <immintrin.h>
+#include <stddef.h>
 #include <stdalign.h>
+#include <immintrin.h>
+
+#if __has_include("types.h")
 #include "types.h"
+#elif __has_include("octopssp/include/types.h")
+#include "octopssp/include/types.h"
+#else
+#include "../types.h"
+#endif
 
 /* External Shift and Mask Arrays for Rotated Line Slicing (64-Byte Aligned) */
 extern alignas(64) const uint8_t file_shr[64];
@@ -33,10 +41,12 @@ extern alignas(64) bitboard_t rank_attacks[256][64];
 extern alignas(64) bitboard_t file_attacks[256][64];
 extern alignas(64) bitboard_t a1h8_attacks[256][64];
 extern alignas(64) bitboard_t a8h1_attacks[256][64];
-
 extern alignas(64) bitboard_t knight_attacks[64];
 extern alignas(64) bitboard_t king_attacks[64];
-extern alignas(64) bitboard_t pawn_attacks[2][64];
+
+/* Perspective-Split 1D Pawn Attack Tables (64-Byte Aligned) */
+extern alignas(64) bitboard_t pawn_attacks_white[64];
+extern alignas(64) bitboard_t pawn_attacks_black[64];
 
 /* 64-Bit Hardware Intrinsic Wrappers */
 static inline uint32_t octopssp_tzcnt_u64(bitboard_t b) {
@@ -59,8 +69,8 @@ static inline int octopssp_bsf_u64(bitboard_t b) {
     return (int)_tzcnt_u64(b);
 }
 
-#define LSB(b)             ((b) & -(b))
-#define CLR_LSB(b)         ((b) = _blsr_u64(b))
+#define LSB(b) ((b) & -(b))
+#define CLR_LSB(b) ((b) = _blsr_u64(b))
 
 /* Zero-Arithmetic Rotated Line-Slicing Macros */
 #define RANK_VECTOR(a, b) (((b)->all_pieces >> ((a) & ~7)) & 0xff)
@@ -69,16 +79,27 @@ static inline int octopssp_bsf_u64(bitboard_t b) {
 #define A8H1_VECTOR(a, b) (((b)->a8h1_pieces >> a8h1_shr[(a)]) & a8h1_mask[(a)])
 
 /* Direct Branchless 2D Ray Attack Lookups */
-#define GET_ROOK_ATTACKS(f, brd)     (rank_attacks[RANK_VECTOR(f, brd)][f] | file_attacks[FILE_VECTOR(f, brd)][f])
-#define GET_BISHOP_ATTACKS(f, brd)   (a1h8_attacks[A1H8_VECTOR(f, brd)][f] | a8h1_attacks[A8H1_VECTOR(f, brd)][f])
-#define GET_QUEEN_ATTACKS(f, brd)    (GET_ROOK_ATTACKS(f, brd) | GET_BISHOP_ATTACKS(f, brd))
+#define GET_ROOK_ATTACKS(f, brd)   (rank_attacks[RANK_VECTOR(f, brd)][f] | file_attacks[FILE_VECTOR(f, brd)][f])
+#define GET_BISHOP_ATTACKS(f, brd) (a1h8_attacks[A1H8_VECTOR(f, brd)][f] | a8h1_attacks[A8H1_VECTOR(f, brd)][f])
+#define GET_QUEEN_ATTACKS(f, brd)  (GET_ROOK_ATTACKS(f, brd) | GET_BISHOP_ATTACKS(f, brd))
+
+static inline bitboard_t rook_attacks(uint32_t sq, const board_t* brd) {
+    return GET_ROOK_ATTACKS(sq, brd);
+}
+
+static inline bitboard_t bishop_attacks(uint32_t sq, const board_t* brd) {
+    return GET_BISHOP_ATTACKS(sq, brd);
+}
+
+static inline bitboard_t queen_attacks(uint32_t sq, const board_t* brd) {
+    return GET_QUEEN_ATTACKS(sq, brd);
+}
 
 /* Master Bitboard Initializer Declaration */
 void octopssp_init_bitboards(void);
 
-/* Perspective-Split Node Pin Initializers (Compiled via bitboards_impl.h) */
+/* Perspective-Split Node Pin Initializers (Compiled via pinrays.h) */
 void octopssp_init_pin_rays_white(board_t* brd);
 void octopssp_init_pin_rays_black(board_t* brd);
 
 #endif /* OCTOPSSP_BITBOARDS_H */
-

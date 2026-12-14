@@ -1,11 +1,11 @@
 /* =========================================================================
- * src/types.h - Layer 1: DATATYPES & STACK
+ * src/types.h - Layer 1: DATATYPES & BOARD STATE FRAME
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
-#ifndef OCTOPUS_TYPES_H
-#define OCTOPUS_TYPES_H
+#ifndef OCTOPSSP_TYPES_H
+#define OCTOPSSP_TYPES_H
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -59,59 +59,48 @@ enum {
     BOUND_EXACT = 3  /* Exact Score          */
 };
 
-/* Deferred NNUE DirtyLog (Logs up to 3 modified piece tuples per move) */
-typedef struct {
-    int          dirty_num;
-    piece_type_t piece[3];
-    square_t     from_sq[3];
-    square_t     to_sq[3];
-} dirty_log_t;
+/* Forward Declaration of Stack Frame Structure */
+struct state_info;
+typedef struct state_info state_info_t;
 
-/* StateInfo History Stack Layout (Allocated per ply on search stack) */
-typedef struct state_info_s {
-    uint16_t            halfmove_clock;  /* 50-move rule counter */
-    uint8_t             castling_rights; /* 4-bit castling state (16 states) */
-    square_t            en_passant_sq;   /* En-passant file target square */
-    piece_type_t        captured_piece;  /* Type of captured piece */
-    uint64_t            zobrist;         /* 64-bit Zobrist hash key */
-    dirty_log_t         dirty_log;       /* Deferred NNUE feature updates */
-    struct state_info_s *previous;       /* Pointer to parent ply state info */
-} state_info_t;
+/* Board State Frame */
+#ifndef OCTOPSSP_BOARD_T_DEFINED
+#define OCTOPSSP_BOARD_T_DEFINED
+typedef struct board_s {
+    /* Piece Bitboards (White) */
+    bitboard pawns_white;
+    bitboard knights_white;
+    bitboard bishops_white;
+    bitboard rooks_white;
+    bitboard queens_white;
+    bitboard king_white;
 
-/* Core Board State Struct (Postfix/Suffix Color Naming Standard) */
-typedef struct {
-    /* White Piece Bitboards (Suffix: _white) */
-    bitboard_t pawns_white;
-    bitboard_t knights_white;
-    bitboard_t bishops_white;
-    bitboard_t rooks_white;
-    bitboard_t queens_white;
-    bitboard_t king_white;
+    /* Piece Bitboards (Black) */
+    bitboard pawns_black;
+    bitboard knights_black;
+    bitboard bishops_black;
+    bitboard rooks_black;
+    bitboard queens_black;
+    bitboard king_black;
 
-    /* Black Piece Bitboards (Suffix: _black) */
-    bitboard_t pawns_black;
-    bitboard_t knights_black;
-    bitboard_t bishops_black;
-    bitboard_t rooks_black;
-    bitboard_t queens_black;
-    bitboard_t king_black;
+    /* Color & Total Occupancies */
+    bitboard all_pieces_white;
+    bitboard all_pieces_black;
+    bitboard all_pieces;
 
-    /* Combined Occupancy & Rotated Slicing Bitboards */
-    bitboard_t all_pieces;
-    bitboard_t file_pieces;
-    bitboard_t a1h8_pieces;
-    bitboard_t a8h1_pieces;
+    /* Rotated Occupancies for Line Slicing */
+    bitboard file_pieces;
+    bitboard a1h8_pieces;
+    bitboard a8h1_pieces;
 
-    /* Pin & Generator Metadata */
-    bitboard_t pinned_pieces;
-    bitboard_t generator_bitfield;
-    bitboard_t pin_ray[64];
+    /* Node Metadata (Pins) */
+    bitboard pinned_pieces;
+    bitboard pin_ray[64];
 
-    /* Position Context Metadata */
-    bool          in_check;
-    color_t       side_to_move;
-    state_info_t* state;
+    /* MovePicker Generator State Mask */
+    uint64_t generator_bitfield;
 } board_t;
+#endif
 
-#endif /* OCTOPUS_TYPES_H */
+#endif /* OCTOPSSP_TYPES_H */
 
