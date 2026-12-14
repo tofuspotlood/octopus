@@ -1,5 +1,5 @@
 /* =========================================================================
- * tests/test_makemove.c - Layer 4B MakeMove & Pin Guard Test Suite
+ * tests/test_makemove.c - Layer 4B MakeMove, UnmakeMove & Pin Guard Suite
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -234,6 +234,66 @@ static void test_pin_legality_guard(void) {
     ASSERT_TEST(in_check3 == false, "Pinned piece stepping along pin ray evaluates as legal");
 }
 
+/* -------------------------------------------------------------------------
+ * Test Suite 5: Unmake Move Round-Trip Symmetry
+ * ------------------------------------------------------------------------- */
+static void test_unmake_move_roundtrip(void) {
+    printf("\n--- Test Suite 5: Unmake Move Round-Trip Symmetry ---\n");
+
+    board_t brd, initial_brd;
+    state_info_t root_st, child_st;
+    setup_start_position(&brd, &root_st);
+    initial_brd = brd;
+
+    /* 1. Quiet Move E2 -> E4 */
+    uint16_t move_quiet = PACK_MOVE(SQ_E2, SQ_E4, FLAG_NORMAL);
+    octopssp_make_move_white(&brd, move_quiet, &child_st, &root_st);
+    octopssp_unmake_move_white(&brd, move_quiet, &child_st);
+
+    ASSERT_TEST(brd.all_pieces_white == initial_brd.all_pieces_white, "Unmake E2-E4 restores White occupancy");
+    ASSERT_TEST(brd.all_pieces == initial_brd.all_pieces, "Unmake E2-E4 restores master occupancy");
+    ASSERT_TEST(brd.pawns_white == initial_brd.pawns_white, "Unmake E2-E4 restores pawn bitboard");
+
+    /* 2. Capture Move E4xD6 */
+    setup_start_position(&brd, &root_st);
+    octopus_board_set_piece(&brd, SQ_E4, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_D6, PIECE_TYPE_PAWN,   COLOR_BLACK);
+    initial_brd = brd;
+
+    uint16_t move_cap = PACK_MOVE(SQ_E4, SQ_D6, FLAG_NORMAL);
+    octopssp_make_move_white(&brd, move_cap, &child_st, &root_st);
+    octopssp_unmake_move_white(&brd, move_cap, &child_st);
+
+    ASSERT_TEST(brd.knights_white == initial_brd.knights_white, "Unmake E4xD6 restores White Knight on E4");
+    ASSERT_TEST(brd.pawns_black == initial_brd.pawns_black, "Unmake E4xD6 restores Black Pawn on D6");
+    ASSERT_TEST(brd.all_pieces_black == initial_brd.all_pieces_black, "Unmake E4xD6 restores Black occupancy");
+
+    /* 3. Promotion Move E7->E8=Q */
+    setup_start_position(&brd, &root_st);
+    octopus_board_set_piece(&brd, SQ_E7, PIECE_TYPE_PAWN, COLOR_WHITE);
+    initial_brd = brd;
+
+    uint16_t move_promo = PACK_MOVE(SQ_E7, SQ_E8, FLAG_PROMOTION_QUEEN);
+    octopssp_make_move_white(&brd, move_promo, &child_st, &root_st);
+    octopssp_unmake_move_white(&brd, move_promo, &child_st);
+
+    ASSERT_TEST(brd.queens_white == initial_brd.queens_white, "Unmake E7-E8=Q removes promoted Queen from E8");
+    ASSERT_TEST(brd.pawns_white == initial_brd.pawns_white, "Unmake E7-E8=Q restores White Pawn on E7");
+
+    /* 4. Short Castle E1->G1 */
+    setup_start_position(&brd, &root_st);
+    octopus_board_set_piece(&brd, SQ_F1, PIECE_TYPE_NONE, COLOR_NONE);
+    octopus_board_set_piece(&brd, SQ_G1, PIECE_TYPE_NONE, COLOR_NONE);
+    initial_brd = brd;
+
+    uint16_t castle_short = PACK_MOVE(SQ_E1, SQ_G1, FLAG_CASTLE_SHORT);
+    octopssp_make_move_white(&brd, castle_short, &child_st, &root_st);
+    octopssp_unmake_move_white(&brd, castle_short, &child_st);
+
+    ASSERT_TEST(brd.king_white == initial_brd.king_white, "Unmake Short Castle restores White King to E1");
+    ASSERT_TEST(brd.rooks_white == initial_brd.rooks_white, "Unmake Short Castle restores White Rook to H1");
+}
+
 int main(void) {
     printf("=====================================================\n");
     printf("  OctoPSSP Kernel: MakeMove & Pin Guard Test Suite   \n");
@@ -245,6 +305,7 @@ int main(void) {
     test_capture_make_move();
     test_special_moves();
     test_pin_legality_guard();
+    test_unmake_move_roundtrip();
 
     printf("\n=====================================================\n");
     printf("  Results: %d / %d tests passed (%s)\n", 

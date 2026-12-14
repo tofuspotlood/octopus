@@ -102,10 +102,10 @@ uint16_t PLAYER(octopssp_get_next_move)(move_picker_t* picker, const board_t* br
 
     /* 63-Element Labeled Computed GOTO Jump Table */
     static const void* const gen_labels[NUM_GENERATORS] = {
-        [ 0] = &&PLAYER(label_promote_pawns_black_queens),
-        [ 1] = &&PLAYER(label_promote_pawns_black_rooks),
-        [ 2] = &&PLAYER(label_promote_pawns_black_bishops),
-        [ 3] = &&PLAYER(label_promote_pawns_black_knights),
+        [ 0] = &&PLAYER(label_promote_pawns_queens),
+        [ 1] = &&PLAYER(label_promote_pawns_rooks),
+        [ 2] = &&PLAYER(label_promote_pawns_bishops),
+        [ 3] = &&PLAYER(label_promote_pawns_knights),
         [ 4] = &&PLAYER(label_promote_pawns_safe),
         [ 5] = &&PLAYER(label_promote_pawns_neutral),
         [ 6] = &&PLAYER(label_promote_pawns_contested),
@@ -201,7 +201,7 @@ uint16_t PLAYER(octopssp_get_next_move)(move_picker_t* picker, const board_t* br
         goto *gen_labels[gen_index];
 
         __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_black_queens):
+        PLAYER(label_promote_pawns_queens):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) {
@@ -216,7 +216,7 @@ uint16_t PLAYER(octopssp_get_next_move)(move_picker_t* picker, const board_t* br
             continue;
 
         __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_black_rooks):
+        PLAYER(label_promote_pawns_rooks):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) {
@@ -231,7 +231,7 @@ uint16_t PLAYER(octopssp_get_next_move)(move_picker_t* picker, const board_t* br
             continue;
 
         __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_black_bishops):
+        PLAYER(label_promote_pawns_bishops):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) {
@@ -246,7 +246,7 @@ uint16_t PLAYER(octopssp_get_next_move)(move_picker_t* picker, const board_t* br
             continue;
 
         __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_black_knights):
+        PLAYER(label_promote_pawns_knights):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) {

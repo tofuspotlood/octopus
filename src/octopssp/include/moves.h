@@ -46,6 +46,10 @@
 void octopssp_make_move_white(board_t* brd, uint16_t move, state_info_t* st, state_info_t* prev_st);
 void octopssp_make_move_black(board_t* brd, uint16_t move, state_info_t* st, state_info_t* prev_st);
 
+/* Reverse State Restoration */
+void octopssp_unmake_move_white(board_t* brd, uint16_t move, const state_info_t* st);
+void octopssp_unmake_move_black(board_t* brd, uint16_t move, const state_info_t* st);
+
 /* Fast 1-Cycle Pin Legality Guards */
 bool octopssp_leaves_king_in_check_white(const board_t* brd, uint16_t move, const state_info_t* st);
 bool octopssp_leaves_king_in_check_black(const board_t* brd, uint16_t move, const state_info_t* st);
