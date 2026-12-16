@@ -1,0 +1,66 @@
+.                                              # Root repository directory
+├── agents                                     # AI coding agent layer isolation rulebooks
+│   ├── layer3.md                              # Rulebook isolating Layer 3 transposition table invariants
+│   ├── layer4-1.md                            # Rulebook for Layer 4 Part 1 dispatch loop and frame entry
+│   ├── layer4-2a.md                           # Rulebook for Layer 4 Part 2 tactical promotions & heavy captures
+│   ├── layer4-2b.md                           # Rulebook for Layer 4 Part 2/3 light captures, EP, & castling
+│   └── layer4-2c.md                           # Rulebook for Layer 4 Part 4 quiet move safety tiers
+├── data                                       # Staging directory for books, NNUE weights, and datasets
+├── docs                                       # Technical documentation and design specifications directory
+│   ├── architecture-overview.md                # Master 7-layer ecosystem specification
+│   ├── move_picker-matrix.md                   # MovePicker state machine and jump table specification
+│   ├── movegens-blueprint.md                   # Layer 4 MovePicker driver defensive engineering contract
+│   └── repo-structure.txt                     # Architectural snapshot of the repository directory tree
+├── src                                        # Engine C11 source code root directory
+│   ├── books                                  # Opening book mmap probing and polyglot parser subsystem
+│   ├── include                                # Shared global engine header inclusion directory
+│   │   ├── chess.h                            # Board state helper prototypes and data structures
+│   │   ├── macro_utils.h                      # Token concatenation primitives (CONCAT, PLAYER, OPPONENT)
+│   │   ├── prng.h                             # 64-bit PRNG seeding and state generator declarations
+│   │   ├── state_info.h                       # Ply-indexed history stack tracking board state & DirtyLog
+│   │   └── types.h                            # Core type aliases (bitboard_t) and move packing macros
+│   ├── octopssp                               # OctoPSSP search kernel subsystem directory
+│   │   ├── include                            # Search kernel internal header directory
+│   │   │   ├── bitboards.h                    # Layer 2 bit intrinsics and rotated line slicing macros
+│   │   │   ├── movegens.h                     # Layer 4A sub-generator signatures and bitfield masks
+│   │   │   ├── moves.h                        # Layer 4B MovePicker state frame and picker definitions
+│   │   │   ├── qtt.h                          # Layer 3 Quiescent Transposition Table structures
+│   │   │   ├── tt.h                           # Layer 3 Mainline Transposition Table structures
+│   │   │   └── zobrist.h                      # Declarations for 64-bit Zobrist key hashing operations
+│   │   ├── templates                          # Sub-template inclusions for monolithic driver functions
+│   │   │   ├── attack_tmpl.h                  # Color-split pawn and slider attack shift macros
+│   │   │   ├── makemove_tmpl.h                # Perspective-split make_move state transition template
+│   │   │   ├── movegens_part1_dispatch_tmpl.h # Part 1 frame entry & 63-label computed GOTO dispatch loop
+│   │   │   ├── movegens_part2_promos_heavy_captures_tmpl.h # Part 2 promotions & heavy MVV-LVA captures
+│   │   │   ├── movegens_part3_light_captures_castle_tmpl.h  # Part 3 light captures, EP, & castling rights
+│   │   │   ├── movegens_part4_quiets_tmpl.h   # Part 4 quiet moves across 4 safety tiers
+│   │   │   ├── movegens_tmpl.h                # Master monolithic inclusion template incorporating Parts 1-4
+│   │   │   ├── pinrays_tmpl.h                 # 64-bit pin rays and pinned piece mask calculator
+│   │   │   ├── qtt_tmpl.h                     # Lockless QTT probe and store operation template
+│   │   │   ├── tt_tmpl.h                      # Lockless mainline TT probe and store operation template
+│   │   │   └── unmakemove_tmpl.h              # Perspective-split unmake_move state restoration template
+│   │   ├── bitboards.c                        # Layer 2 bitboard intrinsics and precomputed attack tables
+│   │   ├── movegens.c                         # Layer 4A atomic sub-generator function instantiations
+│   │   ├── moves.c                            # Layer 4B monolithic MovePicker driver compilation unit
+│   │   ├── qtt.c                              # Layer 3 HugePages allocation & QTT table management
+│   │   ├── tt.c                               # Layer 3 HugePages allocation & TT table management
+│   │   └── zobrist.c                          # 64-bit Zobrist pseudo-random array initialization
+│   ├── training                               # Offline dataset harvesters and SPSA tuner subsystem
+│   ├── uci                                    # Layer 7 UCI protocol gateway and stdin command parser
+│   ├── chess.c                                # General chess helper routines, FEN parsing, and board check
+│   ├── octopus.c                              # Root application entry point and CLI mode dispatcher
+│   └── prng.c                                 # 64-bit PRNG implementation (MT19937)
+├── tests                                      # Unit test and perft validation harness directory
+│   ├── test_bitboards.c                       # Unit test suite for Layer 2 bitboard intrinsics
+│   ├── test_chess.c                           # Unit test suite for board state management & FEN parsing
+│   ├── test_movegens.c                        # Unit test suite for Layer 4 MovePicker sub-generators
+│   ├── test_moves.c                           # Unit test suite for 16-bit move packing & state transitions
+│   ├── test_perft.c                           # Multi-depth perft benchmark suite for leaf validation
+│   ├── test_prng.c                            # Test harness for PRNG period distribution and seeds
+│   ├── test_tt.c                              # Test harness for lockless 16-byte TT probes & stores
+│   └── test_zobrist.c                         # Test harness for incremental Zobrist hash updates
+├── AGENTS.md                                  # Master AI coding agent rulebook and microarchitectural constraints
+├── LICENSE                                    # Project software license
+├── Makefile                                   # Out-of-tree build script with Zen 5 flags (-O3 -march=znver5)
+└── README.md                                  # Primary user documentation and project build overview
+

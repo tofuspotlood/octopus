@@ -60,11 +60,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
     bitboard_t cap_bb = to_bb;
 
     if (flags == FLAG_EN_PASSANT) {
-#if PLAYER_COLOR == white
-        cap_sq = to_sq - 8;
-#else
-        cap_sq = to_sq + 8;
-#endif
+        cap_sq = PLAYER(EP_CAP_SQ)(to_sq);
         cap_bb = (1ULL << cap_sq);
         st->captured_piece = PIECE_TYPE_PAWN;
         st->halfmove_clock = 0;
@@ -151,11 +147,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
 
     /* 5. Special Castling Rook Movements */
     if (flags == FLAG_CASTLE_SHORT) {
-#if PLAYER_COLOR == white
-        square_t rfrom = SQ_H1, rto = SQ_F1;
-#else
-        square_t rfrom = SQ_H8, rto = SQ_F8;
-#endif
+        square_t rfrom = PLAYER(ROOK_FROM_SHORT), rto = PLAYER(ROOK_TO_SHORT);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
         brd->PLAYER(rooks) ^= r_bb;
         brd->PLAYER(all_pieces) ^= r_bb;
@@ -168,11 +160,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         st->dirty_log.to_sq[1] = rto;
         st->dirty_log.dirty_num = 2;
     } else if (flags == FLAG_CASTLE_LONG) {
-#if PLAYER_COLOR == white
-        square_t rfrom = SQ_A1, rto = SQ_D1;
-#else
-        square_t rfrom = SQ_A8, rto = SQ_D8;
-#endif
+        square_t rfrom = PLAYER(ROOK_FROM_LONG), rto = PLAYER(ROOK_TO_LONG);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
         brd->PLAYER(rooks) ^= r_bb;
         brd->PLAYER(all_pieces) ^= r_bb;
@@ -245,23 +233,14 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     bitboard_t spec_opp_all = brd->OPPONENT(all_pieces) & ~(1ULL << to_sq);
 
     if (flags == FLAG_EN_PASSANT) {
-#if PLAYER_COLOR == white
-        square_t ep_cap = to_sq - 8;
-#else
-        square_t ep_cap = to_sq + 8;
-#endif
+        square_t ep_cap = PLAYER(EP_CAP_SQ)(to_sq);
         spec_all &= ~(1ULL << ep_cap);
         spec_opp_all &= ~(1ULL << ep_cap);
     }
 
     /* Check for opponent pawn attacks against current_king_sq */
-#if PLAYER_COLOR == white
-    bitboard_t opp_pawns = brd->pawns_black & spec_opp_all;
-    if (pawn_attacks_white[current_king_sq] & opp_pawns) return true;
-#else
-    bitboard_t opp_pawns = brd->pawns_white & spec_opp_all;
-    if (pawn_attacks_black[current_king_sq] & opp_pawns) return true;
-#endif
+    bitboard_t opp_pawns = brd->OPPONENT(pawns) & spec_opp_all;
+    if (OPPONENT(pawn_attacks)[current_king_sq] & opp_pawns) return true;
 
     /* Check for opponent knight attacks */
     bitboard_t opp_knights = brd->OPPONENT(knights) & spec_opp_all;

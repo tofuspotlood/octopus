@@ -51,11 +51,7 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
     if (st->captured_piece != PIECE_TYPE_NONE) {
         square_t cap_sq = to_sq;
         if (flags == FLAG_EN_PASSANT) {
-#if PLAYER_COLOR == white
-            cap_sq = to_sq - 8;
-#else
-            cap_sq = to_sq + 8;
-#endif
+            cap_sq = PLAYER(EP_CAP_SQ)(to_sq);
         }
         bitboard_t cap_bb = (1ULL << cap_sq);
 
@@ -76,11 +72,7 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
 
     /* 4. Revert Special Castling Rook Movements */
     if (flags == FLAG_CASTLE_SHORT) {
-#if PLAYER_COLOR == white
-        square_t rfrom = SQ_H1, rto = SQ_F1;
-#else
-        square_t rfrom = SQ_H8, rto = SQ_F8;
-#endif
+        square_t rfrom = PLAYER(ROOK_FROM_SHORT), rto = PLAYER(ROOK_TO_SHORT);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
         brd->PLAYER(rooks) ^= r_bb;
         brd->PLAYER(all_pieces) ^= r_bb;
@@ -88,11 +80,7 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         brd->a1h8_pieces ^= a1h8_lomask[rfrom] ^ a1h8_lomask[rto];
         brd->a8h1_pieces ^= a8h1_lomask[rfrom] ^ a8h1_lomask[rto];
     } else if (flags == FLAG_CASTLE_LONG) {
-#if PLAYER_COLOR == white
-        square_t rfrom = SQ_A1, rto = SQ_D1;
-#else
-        square_t rfrom = SQ_A8, rto = SQ_D8;
-#endif
+        square_t rfrom = PLAYER(ROOK_FROM_LONG), rto = PLAYER(ROOK_TO_LONG);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
         brd->PLAYER(rooks) ^= r_bb;
         brd->PLAYER(all_pieces) ^= r_bb;

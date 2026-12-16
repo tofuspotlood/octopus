@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/chess.c - Layer 2: General Chess Helper Kernel Implementation
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/chess.c - Layer 2: General Chess Helper Kernel Implementation        */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #include "chess.h"
 #include "bitboards.h"
@@ -395,4 +395,3 @@ bool octopus_board_check(const board_t* brd) {
 
     return true;
 }
-

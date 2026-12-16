@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/octopssp/macro_utils.h - Perspective-Split Macro DSL Utilities
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/macro_utils.h - Perspective-Split Macro DSL Utilities       */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #ifndef OCTOPUS_MACRO_UTILS_H
 #define OCTOPUS_MACRO_UTILS_H
@@ -62,5 +62,29 @@
 #define CASTLE_LONG_RIGHT_black (1 << 3)
 #define PLAYER_CASTLE_LONG_RIGHT CONCAT(CASTLE_LONG_RIGHT, PLAYER_COLOR)
 
-#endif /* OCTOPUS_MACRO_UTILS_H */
+/* En Passant Capture Square Helper */
+#define EP_CAP_SQ_white(to_sq) ((square_t)((to_sq) - 8))
+#define EP_CAP_SQ_black(to_sq) ((square_t)((to_sq) + 8))
 
+/* Castling Rook Origin & Destination Squares */
+#define ROOK_FROM_SHORT_white SQ_H1
+#define ROOK_TO_SHORT_white   SQ_F1
+#define ROOK_FROM_SHORT_black SQ_H8
+#define ROOK_TO_SHORT_black   SQ_F8
+
+#define ROOK_FROM_LONG_white  SQ_A1
+#define ROOK_TO_LONG_white    SQ_D1
+#define ROOK_FROM_LONG_black  SQ_A8
+#define ROOK_TO_LONG_black    SQ_D8
+
+/* Perspective Pawn Attacks Shift Macros */
+#define SHIFT_PAWN_ATTACKS_white(pawns) \
+    (((pawns & ~0x0101010101010101ULL) << 7) | ((pawns & ~0x8080808080808080ULL) << 9))
+
+#define SHIFT_PAWN_ATTACKS_black(pawns) \
+    (((pawns & ~0x8080808080808080ULL) >> 7) | ((pawns & ~0x0101010101010101ULL) >> 9))
+
+#define PLAYER_PAWN_ATTACKS(pawns) \
+    CONCAT(SHIFT_PAWN_ATTACKS, PLAYER_COLOR)(pawns)
+
+#endif /* OCTOPUS_MACRO_UTILS_H */

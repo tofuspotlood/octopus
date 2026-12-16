@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/octopssp/templates/movegens_part3_light_captures_castle.tmpl.h       */
+/* src/octopssp/templates/movegens_part3_light_captures_castle_tmpl.h       */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */

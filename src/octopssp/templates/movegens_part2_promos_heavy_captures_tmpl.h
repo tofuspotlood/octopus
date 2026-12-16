@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/octopssp/templates/movegens_part2_promos_heavy_captures.tmpl.h      */
+/* src/octopssp/templates/movegens_part2_promos_heavy_captures_tmpl.h      */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */

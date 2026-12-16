@@ -9,13 +9,7 @@ static inline void PLAYER(octopssp_update_attack_bitboards)(board_t* brd) {
     if (!brd) return;
 
     /* 1. Pawns: 2-Shift Bitwise Parallel Attacks */
-#if PLAYER_COLOR == white
-    brd->pawns_attacks_white = ((brd->pawns_white & ~0x0101010101010101ULL) << 7) |
-                               ((brd->pawns_white & ~0x8080808080808080ULL) << 9);
-#else
-    brd->pawns_attacks_black = ((brd->pawns_black & ~0x8080808080808080ULL) >> 7) |
-                               ((brd->pawns_black & ~0x0101010101010101ULL) >> 9);
-#endif
+    brd->PLAYER(pawns_attacks) = PLAYER_PAWN_ATTACKS(brd->PLAYER(pawns));
 
     /* 2. Knights: Bit-Scan Loop over Table Lookups */
     brd->PLAYER(knights_attacks) = 0ULL;

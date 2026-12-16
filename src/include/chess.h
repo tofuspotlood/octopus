@@ -45,4 +45,3 @@ void octopus_board_update_pins(board_t* brd, color_t side);
 bool octopus_board_check(const board_t* brd);
 
 #endif /* OCTOPSSP_CHESS_H */
-

@@ -292,7 +292,7 @@ void octopssp_init_bitboards(void) {
 }
 
 /* ========================================================================= */
-/* PERSPECTIVE-SPLIT PIN INITIALIZERS (Compiled via pinrays.h) */
+/* PERSPECTIVE-SPLIT PIN INITIALIZERS (Compiled via pinrays_tmpl.h) */
 /* ========================================================================= */
 
 /* 1. Compile White Specialization */

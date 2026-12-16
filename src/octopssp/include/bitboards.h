@@ -96,4 +96,3 @@ void octopssp_init_pin_rays_white(board_t* brd);
 void octopssp_init_pin_rays_black(board_t* brd);
 
 #endif /* OCTOPSSP_BITBOARDS_H */
-

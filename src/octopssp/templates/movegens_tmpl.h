@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/octopssp/templates/movegens_tmpl-v2.tmpl.h                           */
+/* src/octopssp/templates/movegens_tmpl.h                           */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /* Scope: Master Monolithic Inclusion Driver Template (v2 Fixed)            */
