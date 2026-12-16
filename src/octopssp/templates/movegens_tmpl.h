@@ -1,20 +1,12 @@
 /* ========================================================================= */
-/* src/octopssp/templates/movegens_tmpl.h                                   */
+/* src/octopssp/templates/movegens_tmpl-v2.tmpl.h                           */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
-/*                                                                           */
-/* Master Monolithic MovePicker Driver Assembly Template                     */
-/* Assembles the 4 sub-template partitions into a single C11 function frame  */
+/* Scope: Master Monolithic Inclusion Driver Template (v2 Fixed)            */
 /* Reference Contract: movegens_blueprint.md                                 */
 /* ========================================================================= */
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
-#pragma GCC diagnostic ignored "-Wunused-label"
-
-#include "movegens_part1_dispatch.tmpl.h"
-#include "movegens_part2_promos_heavy_captures.tmpl.h"
-#include "movegens_part3_light_captures_castle.tmpl.h"
-#include "movegens_part4_quiets.tmpl.h"
-
-#pragma GCC diagnostic pop
+#include "movegens_part1_dispatch_tmpl.h"
+#include "movegens_part2_promos_heavy_captures_tmpl.h"
+#include "movegens_part3_light_captures_castle_tmpl.h"
+#include "movegens_part4_quiets_tmpl.h"

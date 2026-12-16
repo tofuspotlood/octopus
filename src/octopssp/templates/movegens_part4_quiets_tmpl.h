@@ -3,14 +3,19 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 4 of 4: Stage 3 Quiet Sub-Generators (Indices 41..62)             */
+/* Part 4 of 4 (v2 Fixed): Stage 3 Quiet Sub-Generators (Indices 41..62)               */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
 /* Coverage: Quiet Pawn Pushes (41..43), Quiet Piece Steps (44..62)         */
-/* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_t*)   */
+/* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
 /* Macro DSL Contract: Pure CONCAT(name, PLAYER_COLOR) via macro_utils.h     */
 /* ========================================================================= */
 
-PLAYER(label_mov_pawns_safe):
+        /* ===================================================================== */
+        /* STAGE 3 QUIET SUB-GENERATOR LABELS (Indices 41..62)                  */
+        /* ===================================================================== */
+
+        __asm__ volatile (".p2align 6");
+        PLAYER(label_mov_pawns_safe):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) {
@@ -109,7 +114,7 @@ PLAYER(label_mov_pawns_safe):
         __asm__ volatile (".p2align 6");
         PLAYER(label_mov_kings_safe):
             if (picker->froms == 0ULL) {
-                picker->froms = 1ULL << PLAYER_KING_SQ;
+                picker->froms = brd->PLAYER(king);
                 if (picker->froms == 0ULL) {
                     continue;
                 }
@@ -226,7 +231,7 @@ PLAYER(label_mov_pawns_safe):
         __asm__ volatile (".p2align 6");
         PLAYER(label_mov_kings_neutral):
             if (picker->froms == 0ULL) {
-                picker->froms = 1ULL << PLAYER_KING_SQ;
+                picker->froms = brd->PLAYER(king);
                 if (picker->froms == 0ULL) {
                     continue;
                 }

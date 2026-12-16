@@ -3,14 +3,16 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 3 of 4: Stage 2 Tactical Sub-Generators (Indices 25..40)            */
+/* Part 3 of 4 (v2 Fixed): Stage 2 Tactical Sub-Generators (Indices 25..40)            */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
 /* Coverage: Light MVV-LVA Captures (25..37), EP (32), Castling (38..39)    */
-/* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_t*)   */
+/* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
 /* Macro DSL Contract: Pure CONCAT(name, PLAYER_COLOR) via macro_utils.h     */
 /* ========================================================================= */
 
-PLAYER(label_att_pawns_knights):
+        /* MVV-LVA Captures against Knights (Indices 25..30) */
+        __asm__ volatile (".p2align 6");
+        PLAYER(label_att_pawns_knights):
             if (picker->froms == 0ULL) {
                 picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) continue;
@@ -72,7 +74,7 @@ PLAYER(label_att_pawns_knights):
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_kings_knights):
             if (picker->froms == 0ULL) {
-                picker->froms = 1ULL << PLAYER_KING_SQ;
+                picker->froms = brd->PLAYER(king);
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -171,7 +173,7 @@ PLAYER(label_att_pawns_knights):
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_kings_pawns):
             if (picker->froms == 0ULL) {
-                picker->froms = 1ULL << PLAYER_KING_SQ;
+                picker->froms = brd->PLAYER(king);
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -215,12 +217,6 @@ PLAYER(label_att_pawns_knights):
             }
             continue;
 
+        __asm__ volatile (".p2align 6");
         PLAYER(label_promote_pawns_sacrifice):
             continue;
-
-        /* ===================================================================== */
-        /* STAGE 3 QUIET SUB-GENERATOR LABELS (Indices 41..62)                  */
-        /* ===================================================================== */
-
-        __asm__ volatile (".p2align 6");
-        
