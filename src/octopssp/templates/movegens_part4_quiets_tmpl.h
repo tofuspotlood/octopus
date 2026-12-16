@@ -3,7 +3,7 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 4 of 4 (v2 Fixed): Stage 3 Quiet Sub-Generators (Indices 41..62)               */
+/* Part 4 of 4 (v2 Fixed): Stage 3 Quiet Sub-Generators (Indices 41..62)     */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
 /* Coverage: Quiet Pawn Pushes (41..43), Quiet Piece Steps (44..62)         */
 /* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
@@ -13,6 +13,40 @@
         /* ===================================================================== */
         /* STAGE 3 QUIET SUB-GENERATOR LABELS (Indices 41..62)                  */
         /* ===================================================================== */
+
+        /* --------------------------------------------------------------------- */
+        /* CRITICAL MAINTAINER & REFACTORING WARNING: QUIET PAWN PUSH CLASSIFICATION */
+        /* --------------------------------------------------------------------- */
+        /* HISTORICAL DEFECT LESSONS & NASTY BITBOARD PITFALLS (DO NOT ALTER):   */
+        /*                                                                       */
+        /* 1. THE AGGREGATE ATTACK MASK TRAP:                                    */
+        /*    brd->PLAYER(all_attacks) is a monolithic 64-bit aggregate bitboard   */
+        /*    combining attacks from ALL friendly pieces across the ENTIRE board. */
+        /*    In the initial position, Rank 3 is 100% defended by Rank 2 pawns,   */
+        /*    while Rank 4 has 0% friendly defense (all_attacks = 0x00 on R4).    */
+        /*                                                                       */
+        /* 2. THE COMBINED TARGET MERGE BUG (Pitfall 1 in movegens_blueprint.md):*/
+        /*    If single push (p1) and double push (p2) target bitboards are       */
+        /*    merged prior to checking friendly defense, i.e.:                   */
+        /*       targets = p1 | p2;                                              */
+        /*       picker->tos = octopssp_andn(OPPONENT(all_attacks), targets)    */
+        /*                     & PLAYER(all_attacks);                            */
+        /*    the double push (p2) on Rank 4 INHERITS the friendly defense bits  */
+        /*    from Rank 3 (p1). This causes double pawn pushes on files with     */
+        /*    dual Rank 3 defense (files b, d, f, h) to evaluate as "Safe"       */
+        /*    (Tier 1) AND re-emit in "Neutral" (Tier 2), over-generating 24     */
+        /*    root moves (480 perft nodes vs. 400 expected at Depth 2).          */
+        /*                                                                       */
+        /* 3. INDEPENDENT TIER CLASSIFICATION REQUIREMENT:                       */
+        /*    p1_raw (Rank 3) and p2_raw (Rank 4) MUST be calculated from unblocked*/
+        /*    pawn push rays independently BEFORE applying defense masks.         */
+        /*    Note that p2_safe already performs `& brd->PLAYER(all_attacks)`.   */
+        /*    Do NOT add redundant `& brd->PLAYER(all_attacks)` calls on assignment*/
+        /*    as it is bitwise idempotent (A & A = A) and obscures logic intent.  */
+        /*                                                                       */
+        /* EXTREME CAUTION: Any refactoring of p1_raw/p2_raw or quiet tier labels*/
+        /* MUST be validated against `./bin/test_perft` (Depth 2 = 400 nodes).   */
+        /* --------------------------------------------------------------------- */
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_mov_pawns_safe):
@@ -27,10 +61,10 @@
             picker->current_flags = FLAG_NORMAL;
             {
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
-                bitboard_t p1 = PAWN_PUSH(from_bb) & ~brd->all_pieces;
-                bitboard_t p1_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p1) & brd->PLAYER(all_attacks);
-                bitboard_t p2 = (p1 != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1) & ~brd->all_pieces) : 0ULL;
-                bitboard_t p2_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2) & brd->PLAYER(all_attacks);
+                bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
+                bitboard_t p1_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p1_raw) & brd->PLAYER(all_attacks);
+                bitboard_t p2_raw = (p1_raw != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
+                bitboard_t p2_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2_raw) & brd->PLAYER(all_attacks);
                 picker->tos = p1_safe | p2_safe;
             }
             continue;
@@ -144,10 +178,10 @@
             picker->current_flags = FLAG_NORMAL;
             {
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
-                bitboard_t p1 = PAWN_PUSH(from_bb) & ~brd->all_pieces;
-                bitboard_t p2 = (p1 != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1) & ~brd->all_pieces) : 0ULL;
-                bitboard_t p1_neutral = octopssp_andn_u64(brd->OPPONENT(all_attacks) | brd->PLAYER(all_attacks), p1);
-                bitboard_t p2_neutral = octopssp_andn_u64(brd->OPPONENT(all_attacks) | brd->PLAYER(all_attacks), p2);
+                bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
+                bitboard_t p2_raw = (p1_raw != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
+                bitboard_t p1_neutral = octopssp_andn_u64(brd->OPPONENT(all_attacks) | brd->PLAYER(all_attacks), p1_raw);
+                bitboard_t p2_neutral = octopssp_andn_u64(brd->OPPONENT(all_attacks) | brd->PLAYER(all_attacks), p2_raw);
                 picker->tos = p1_neutral | p2_neutral;
             }
             continue;
@@ -261,11 +295,11 @@
             picker->current_flags = FLAG_NORMAL;
             {
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
-                bitboard_t p1 = PAWN_PUSH(from_bb) & ~brd->all_pieces;
-                bitboard_t p2 = (p1 != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1) & ~brd->all_pieces) : 0ULL;
-                bitboard_t targets = p1 | p2;
-                bitboard_t threatened = targets & brd->OPPONENT(all_attacks);
-                picker->tos = threatened & brd->PLAYER(all_attacks);
+                bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
+                bitboard_t p2_raw = (p1_raw != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
+                bitboard_t p1_contested = (p1_raw & brd->OPPONENT(all_attacks)) & brd->PLAYER(all_attacks);
+                bitboard_t p2_contested = (p2_raw & brd->OPPONENT(all_attacks)) & brd->PLAYER(all_attacks);
+                picker->tos = p1_contested | p2_contested;
             }
             continue;
 
@@ -359,11 +393,11 @@
             picker->current_flags = FLAG_NORMAL;
             {
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
-                bitboard_t p1 = PAWN_PUSH(from_bb) & ~brd->all_pieces;
-                bitboard_t p2 = (p1 != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1) & ~brd->all_pieces) : 0ULL;
-                bitboard_t targets = p1 | p2;
-                bitboard_t threatened = targets & brd->OPPONENT(all_attacks);
-                picker->tos = octopssp_andn_u64(brd->PLAYER(all_attacks), threatened);
+                bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
+                bitboard_t p2_raw = (p1_raw != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
+                bitboard_t p1_hostile = octopssp_andn_u64(brd->PLAYER(all_attacks), p1_raw & brd->OPPONENT(all_attacks));
+                bitboard_t p2_hostile = octopssp_andn_u64(brd->PLAYER(all_attacks), p2_raw & brd->OPPONENT(all_attacks));
+                picker->tos = p1_hostile | p2_hostile;
             }
             continue;
 

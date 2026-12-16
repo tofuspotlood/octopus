@@ -1,15 +1,15 @@
 .                                              # Root repository directory
 ├── agents                                     # AI coding agent layer isolation rulebooks
 │   ├── layer3.md                              # Rulebook isolating Layer 3 transposition table invariants
-│   ├── layer4-1.md                            # Rulebook for Layer 4 Part 1 dispatch loop and frame entry
-│   ├── layer4-2a.md                           # Rulebook for Layer 4 Part 2 tactical promotions & heavy captures
-│   ├── layer4-2b.md                           # Rulebook for Layer 4 Part 2/3 light captures, EP, & castling
+│   ├── layer4-1.md                            # Rulebook for Layer 4 Part 1 movepicker and micro-generators specification
+│   ├── layer4-2a.md                           # Rulebook for Layer 4 Part 2 sub-generator and dispatch loop invariants
+│   ├── layer4-2b.md                           # Rulebook for Layer 4 Part MovePicker state frame and picker invariants
 │   └── layer4-2c.md                           # Rulebook for Layer 4 Part 4 quiet move safety tiers
 ├── data                                       # Staging directory for books, NNUE weights, and datasets
 ├── docs                                       # Technical documentation and design specifications directory
-│   ├── architecture-overview.md                # Master 7-layer ecosystem specification
-│   ├── move_picker-matrix.md                   # MovePicker state machine and jump table specification
-│   ├── movegens-blueprint.md                   # Layer 4 MovePicker driver defensive engineering contract
+│   ├── architecture-overview.md               # Master 7-layer ecosystem specification
+│   ├── move_picker-matrix.md                  # MovePicker state machine and jump table specification
+│   ├── movegens-blueprint.md                  # Layer 4 MovePicker driver defensive engineering contract
 │   └── repo-structure.txt                     # Architectural snapshot of the repository directory tree
 ├── src                                        # Engine C11 source code root directory
 │   ├── books                                  # Opening book mmap probing and polyglot parser subsystem
