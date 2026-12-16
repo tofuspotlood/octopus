@@ -1,8 +1,8 @@
 /* ========================================================================= */
-/* src/octopssp/include/attack_impl.h - Color-Specialized Attack Updater    */
+/* src/octopssp/templates/attack_tmpl.h - Color-Specialized Attack Updater  */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11)                                                  */
-/* Note: No include guards here — intended for multiple inclusion.          */
+/* Note: Intended for perspective macro expansion via macro_utils.h         */
 /* ========================================================================= */
 
 static inline void PLAYER(octopssp_update_attack_bitboards)(board_t* brd) {
@@ -64,4 +64,77 @@ static inline void PLAYER(octopssp_update_attack_bitboards)(board_t* brd) {
                                brd->PLAYER(rooks_attacks)   |
                                brd->PLAYER(queens_attacks)  |
                                brd->PLAYER(king_attacks);
+}
+
+/* Friendly Attacks Excluding Current Moving Piece */
+static inline bitboard_t PLAYER(knight_other_friendly_attacks)(const board_t* brd, square_t sq) {
+    bitboard_t other_knights = brd->PLAYER(knights) ^ (1ULL << sq);
+    bitboard_t other_knights_attacks = 0ULL;
+    while (other_knights) {
+        uint32_t s = octopssp_tzcnt_u64(other_knights);
+        other_knights_attacks |= knight_attacks[s];
+        other_knights = octopssp_blsr_u64(other_knights);
+    }
+    return brd->PLAYER(pawns_attacks) |
+           other_knights_attacks |
+           brd->PLAYER(bishops_attacks) |
+           brd->PLAYER(rooks_attacks) |
+           brd->PLAYER(queens_attacks) |
+           brd->PLAYER(king_attacks);
+}
+
+static inline bitboard_t PLAYER(bishop_other_friendly_attacks)(const board_t* brd, square_t sq) {
+    bitboard_t other_bishops = brd->PLAYER(bishops) ^ (1ULL << sq);
+    bitboard_t other_bishops_attacks = 0ULL;
+    while (other_bishops) {
+        uint32_t s = octopssp_tzcnt_u64(other_bishops);
+        other_bishops_attacks |= bishop_attacks(s, brd);
+        other_bishops = octopssp_blsr_u64(other_bishops);
+    }
+    return brd->PLAYER(pawns_attacks) |
+           brd->PLAYER(knights_attacks) |
+           other_bishops_attacks |
+           brd->PLAYER(rooks_attacks) |
+           brd->PLAYER(queens_attacks) |
+           brd->PLAYER(king_attacks);
+}
+
+static inline bitboard_t PLAYER(rook_other_friendly_attacks)(const board_t* brd, square_t sq) {
+    bitboard_t other_rooks = brd->PLAYER(rooks) ^ (1ULL << sq);
+    bitboard_t other_rooks_attacks = 0ULL;
+    while (other_rooks) {
+        uint32_t s = octopssp_tzcnt_u64(other_rooks);
+        other_rooks_attacks |= rook_attacks(s, brd);
+        other_rooks = octopssp_blsr_u64(other_rooks);
+    }
+    return brd->PLAYER(pawns_attacks) |
+           brd->PLAYER(knights_attacks) |
+           brd->PLAYER(bishops_attacks) |
+           other_rooks_attacks |
+           brd->PLAYER(queens_attacks) |
+           brd->PLAYER(king_attacks);
+}
+
+static inline bitboard_t PLAYER(queen_other_friendly_attacks)(const board_t* brd, square_t sq) {
+    bitboard_t other_queens = brd->PLAYER(queens) ^ (1ULL << sq);
+    bitboard_t other_queens_attacks = 0ULL;
+    while (other_queens) {
+        uint32_t s = octopssp_tzcnt_u64(other_queens);
+        other_queens_attacks |= queen_attacks(s, brd);
+        other_queens = octopssp_blsr_u64(other_queens);
+    }
+    return brd->PLAYER(pawns_attacks) |
+           brd->PLAYER(knights_attacks) |
+           brd->PLAYER(bishops_attacks) |
+           brd->PLAYER(rooks_attacks) |
+           other_queens_attacks |
+           brd->PLAYER(king_attacks);
+}
+
+static inline bitboard_t PLAYER(king_other_friendly_attacks)(const board_t* brd) {
+    return brd->PLAYER(pawns_attacks) |
+           brd->PLAYER(knights_attacks) |
+           brd->PLAYER(bishops_attacks) |
+           brd->PLAYER(rooks_attacks) |
+           brd->PLAYER(queens_attacks);
 }

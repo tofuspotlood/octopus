@@ -1,9 +1,9 @@
-/* =========================================================================
- * src/octopssp/include/makemove_impl.h - Color-Specialized MakeMove Impl
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * Note: Intended for perspective macro expansion via macro_utils.h
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/templates/makemove_tmpl.h - Color-Specialized MakeMove Impl  */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* Note: Intended for perspective macro expansion via macro_utils.h         */
+/* ========================================================================= */
 
 #ifndef CASTLING_RIGHTS_MASK_DEFINED
 #define CASTLING_RIGHTS_MASK_DEFINED
@@ -196,9 +196,23 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
 
     /* 7. Master Occupancies & Rotated Line Slicing Updates */
     brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
-    brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
-    brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
-    brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
+
+    if (flags == FLAG_EN_PASSANT) {
+        /* cap_sq handled in Section 3; update from_sq and to_sq here */
+        brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
+    } else if (st->captured_piece != PIECE_TYPE_NONE) {
+        /* Standard Capture: from_sq (1->0), to_sq (1->1, no net change at to_sq) */
+        brd->file_pieces ^= file_lomask[from_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq];
+    } else {
+        /* Quiet Move: from_sq (1->0), to_sq (0->1) */
+        brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
+    }
 
     /* 8. Update Castling Rights Mask */
     st->castling_rights &= (castling_rights_mask[from_sq] & castling_rights_mask[to_sq]);
@@ -288,4 +302,3 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
 
     return false;
 }
-

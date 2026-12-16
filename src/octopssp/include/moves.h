@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/octopssp/include/moves.h - Layer 4B: Board Mutations & Legality Guards
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/include/moves.h - Layer 4B: Board Mutations & Legality Guards */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #ifndef OCTOPSSP_MOVES_H
 #define OCTOPSSP_MOVES_H
@@ -46,7 +46,7 @@
 void octopssp_make_move_white(board_t* brd, uint16_t move, state_info_t* st, state_info_t* prev_st);
 void octopssp_make_move_black(board_t* brd, uint16_t move, state_info_t* st, state_info_t* prev_st);
 
-/* Reverse State Restoration */
+/* Reverse Board State Restoration */
 void octopssp_unmake_move_white(board_t* brd, uint16_t move, const state_info_t* st);
 void octopssp_unmake_move_black(board_t* brd, uint16_t move, const state_info_t* st);
 

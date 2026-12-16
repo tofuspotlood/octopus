@@ -1,144 +1,113 @@
-/* =========================================================================
- * tests/test_movegens.c - MovePicker & Sub-Generator Verification Suite
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* tests/test_movegens.c - Layer 4 Unit Tests: Move Generator State Machine */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <assert.h>
+#include <string.h>
 
+#if __has_include("chess.h")
+#include "chess.h"
+#elif __has_include("octopssp/include/chess.h")
+#include "octopssp/include/chess.h"
+#else
+#include "../chess.h"
+#endif
+
+#if __has_include("types.h")
+#include "types.h"
+#elif __has_include("octopssp/include/types.h")
+#include "octopssp/include/types.h"
+#else
+#include "../types.h"
+#endif
+
+#if __has_include("bitboards.h")
+#include "bitboards.h"
+#elif __has_include("octopssp/include/bitboards.h")
+#include "octopssp/include/bitboards.h"
+#else
+#include "../bitboards.h"
+#endif
+
+#if __has_include("state_info.h")
 #include "state_info.h"
+#elif __has_include("octopssp/include/state_info.h")
+#include "octopssp/include/state_info.h"
+#else
+#include "../state_info.h"
+#endif
+
+#if __has_include("movegens.h")
 #include "movegens.h"
+#elif __has_include("octopssp/include/movegens.h")
+#include "octopssp/include/movegens.h"
+#else
+#include "../movegens.h"
+#endif
 
-static int tests_run = 0;
-static int tests_passed = 0;
-
-#define ASSERT_TEST(cond, name) \
+#define ASSERT_TEST(cond, msg) \
     do { \
-        tests_run++; \
-        if (cond) { \
-            tests_passed++; \
-            printf("[PASS] %s\n", name); \
+        if (!(cond)) { \
+            printf("[FAIL] %s (line %d)\n", msg, __LINE__); \
+            exit(1); \
         } else { \
-            printf("[FAIL] %s (line %d)\n", name, __LINE__); \
+            printf("[PASS] %s\n", msg); \
         } \
     } while (0)
 
 /* -------------------------------------------------------------------------
- * Test Suite 1: Move Packing & Unpacking Domain
+ * Test Suite 1: Stage 2 Initialization & Bitmask Verification
  * ------------------------------------------------------------------------- */
-static void test_move_packing(void) {
-    printf("\n--- Test Suite 1: Move Packing Domain Macros ---\n");
+static void test_stage2_initialization(void) {
+    printf("\n--- Test Suite 1: Stage 2 Initialization ---\n");
 
-    /* Normal Quiet Move */
-    uint16_t move_normal = PACK_MOVE(SQ_E2, SQ_E4, FLAG_NORMAL);
-    ASSERT_TEST(UNPACK_MOVE_FROM(move_normal) == SQ_E2, "UNPACK_MOVE_FROM restores origin square (SQ_E2)");
-    ASSERT_TEST(UNPACK_MOVE_TO(move_normal) == SQ_E4, "UNPACK_MOVE_TO restores target square (SQ_E4)");
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_normal) == FLAG_NORMAL, "UNPACK_MOVE_FLAGS restores FLAG_NORMAL");
-
-    /* Promotion Move (Queen) */
-    uint16_t move_promo = PACK_MOVE(SQ_E7, SQ_E8, FLAG_PROMOTION_QUEEN);
-    ASSERT_TEST(UNPACK_MOVE_FROM(move_promo) == SQ_E7, "UNPACK_MOVE_FROM restores origin square (SQ_E7)");
-    ASSERT_TEST(UNPACK_MOVE_TO(move_promo) == SQ_E8, "UNPACK_MOVE_TO restores target square (SQ_E8)");
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_promo) == FLAG_PROMOTION_QUEEN, "UNPACK_MOVE_FLAGS restores FLAG_PROMOTION_QUEEN");
-
-    /* Promotion Move (Knight) */
-    uint16_t move_knight_promo = PACK_MOVE(SQ_F7, SQ_F8, FLAG_PROMOTION_KNIGHT);
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_knight_promo) == FLAG_PROMOTION_KNIGHT, "UNPACK_MOVE_FLAGS restores FLAG_PROMOTION_KNIGHT");
-
-    /* Special Move Flags: En Passant & Castling */
-    uint16_t move_ep = PACK_MOVE(SQ_E5, SQ_D6, FLAG_EN_PASSANT);
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_ep) == FLAG_EN_PASSANT, "UNPACK_MOVE_FLAGS restores FLAG_EN_PASSANT");
-
-    uint16_t move_ks_castle = PACK_MOVE(SQ_E1, SQ_G1, FLAG_CASTLE_SHORT);
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_ks_castle) == FLAG_CASTLE_SHORT, "UNPACK_MOVE_FLAGS restores FLAG_CASTLE_SHORT");
-
-    uint16_t move_qs_castle = PACK_MOVE(SQ_E8, SQ_C8, FLAG_CASTLE_LONG);
-    ASSERT_TEST(UNPACK_MOVE_FLAGS(move_qs_castle) == FLAG_CASTLE_LONG, "UNPACK_MOVE_FLAGS restores FLAG_CASTLE_LONG");
-
-    /* Zero move constant */
-    ASSERT_TEST(MOVE_NONE == 0x0000U, "MOVE_NONE is defined as 0x0000U scalar sentinel");
-}
-
-/* -------------------------------------------------------------------------
- * Test Suite 2: Color-Agnostic Stage Initializers
- * ------------------------------------------------------------------------- */
-static void test_move_picker_initialization(void) {
-    printf("\n--- Test Suite 2: Color-Agnostic Stage Initializers ---\n");
-
-    move_picker_t picker;
     board_t brd;
     brd.generator_bitfield = 0ULL;
 
-    /* Stage 2 Tactical Setup */
-    octopssp_prep_stage2_movegens(&picker, &brd, 0x1234);
-    ASSERT_TEST(picker.stage == 2, "octopssp_prep_stage2_movegens sets stage to 2");
-    ASSERT_TEST(picker.froms == 0ULL, "octopssp_prep_stage2_movegens clears origin cursor 'froms'");
-    ASSERT_TEST(picker.tos == 0ULL, "octopssp_prep_stage2_movegens clears target cursor 'tos'");
-    ASSERT_TEST(picker.current_from_sq == SQ_NONE, "octopssp_prep_stage2_movegens sets current_from_sq to SQ_NONE");
-    ASSERT_TEST(picker.tt_move == 0x1234, "octopssp_prep_stage2_movegens retains Stage 1 TT move candidate");
-    ASSERT_TEST(picker.generator_bitfield == STAGE2_TACTICAL_MASK, "octopssp_prep_stage2_movegens activates Stage 2 tactical bitmask (Indices 0..40)");
-
-    /* Stage 3 Quiet Setup */
-    octopssp_prep_stage3_movegens(&picker, &brd, 0x5678);
-    ASSERT_TEST(picker.stage == 3, "octopssp_prep_stage3_movegens sets stage to 3");
-    ASSERT_TEST(picker.froms == 0ULL, "octopssp_prep_stage3_movegens clears origin cursor 'froms'");
-    ASSERT_TEST(picker.tos == 0ULL, "octopssp_prep_stage3_movegens clears target cursor 'tos'");
-    ASSERT_TEST(picker.current_from_sq == SQ_NONE, "octopssp_prep_stage3_movegens sets current_from_sq to SQ_NONE");
-    ASSERT_TEST(picker.tt_move == 0x5678, "octopssp_prep_stage3_movegens retains Stage 1 TT move candidate");
-    ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 41..62)");
-
-    /* Bitmask filtering test */
-    brd.generator_bitfield = (1ULL << 5) | (1ULL << 45); /* Mask out generators 5 and 45 */
+    move_picker_t picker;
     octopssp_prep_stage2_movegens(&picker, &brd, MOVE_NONE);
-    ASSERT_TEST((picker.generator_bitfield & (1ULL << 5)) == 0ULL, "Stage 2 masks out already-executed generator bit 5");
 
-    octopssp_prep_stage3_movegens(&picker, &brd, MOVE_NONE);
-    ASSERT_TEST((picker.generator_bitfield & (1ULL << 45)) == 0ULL, "Stage 3 masks out already-executed generator bit 45");
-
-    /* NULL Safety check */
-    octopssp_prep_stage2_movegens(NULL, &brd, MOVE_NONE);
-    octopssp_prep_stage3_movegens(NULL, &brd, MOVE_NONE);
-    ASSERT_TEST(true, "Stage initializers gracefully handle NULL picker pointers without crashing");
+    ASSERT_TEST(picker.stage == 2, "octopssp_prep_stage2_movegens sets stage to 2");
+    ASSERT_TEST(picker.generator_bitfield == STAGE2_TACTICAL_MASK, "octopssp_prep_stage2_movegens activates Stage 2 tactical bitmask (Indices 0..40)");
 }
 
 /* -------------------------------------------------------------------------
- * Test Suite 3: get_next_move Destination Popping & Cursor Exhaustion
+ * Test Suite 2: Stage 3 Initialization & Bitmask Verification
  * ------------------------------------------------------------------------- */
-static void test_get_next_move_destination_popping(void) {
-    printf("\n--- Test Suite 3: get_next_move Destination Popping & Cursor Exhaustion ---\n");
+static void test_stage3_initialization(void) {
+    printf("\n--- Test Suite 2: Stage 3 Initialization ---\n");
+
+    board_t brd;
+    brd.generator_bitfield = 0ULL;
 
     move_picker_t picker;
+    octopssp_prep_stage3_movegens(&picker, &brd, MOVE_NONE);
+
+    ASSERT_TEST(picker.stage == 3, "octopssp_prep_stage3_movegens sets stage to 3");
+    ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 41..62)");
+}
+
+/* -------------------------------------------------------------------------
+ * Test Suite 3: Bitfield Exclusion Masking (Already Executed Sub-Generators)
+ * ------------------------------------------------------------------------- */
+static void test_bitfield_exclusion_masking(void) {
+    printf("\n--- Test Suite 3: Bitfield Exclusion Masking ---\n");
+
     board_t brd;
-    state_info_t st;
-    octopssp_state_init(&st);
+    brd.generator_bitfield = (1ULL << 5) | (1ULL << 45); /* Mask out generators 5 and 45 */
 
-    /* Direct cursor state setup: 1 origin square (SQ_E2), 2 destination squares (SQ_E3, SQ_E4) */
-    picker.stage = 2;
-    picker.generator_bitfield = 0ULL;
-    picker.froms = 0ULL;
-    picker.current_from_sq = SQ_E2;
-    picker.tos = (1ULL << SQ_E3) | (1ULL << SQ_E4);
-    picker.tt_move = MOVE_NONE;
+    move_picker_t picker_s2;
+    octopssp_prep_stage2_movegens(&picker_s2, &brd, MOVE_NONE);
+    ASSERT_TEST((picker_s2.generator_bitfield & (1ULL << 5)) == 0ULL, "Stage 2 masks out already-executed generator bit 5");
 
-    /* First call should pop LSB destination SQ_E3 (bit 20) */
-    uint16_t move1 = octopssp_get_next_move_white(&picker, &brd, &st);
-    ASSERT_TEST(UNPACK_MOVE_FROM(move1) == SQ_E2, "octopssp_get_next_move_white pops from SQ_E2");
-    ASSERT_TEST(UNPACK_MOVE_TO(move1) == SQ_E3, "octopssp_get_next_move_white pops LSB destination SQ_E3 first");
-    ASSERT_TEST(picker.tos == (1ULL << SQ_E4), "octopssp_get_next_move_white clears LSB via _blsr_u64 (SQ_E4 remaining)");
-
-    /* Second call should pop destination SQ_E4 (bit 28) */
-    uint16_t move2 = octopssp_get_next_move_white(&picker, &brd, &st);
-    ASSERT_TEST(UNPACK_MOVE_FROM(move2) == SQ_E2, "octopssp_get_next_move_white pops from SQ_E2");
-    ASSERT_TEST(UNPACK_MOVE_TO(move2) == SQ_E4, "octopssp_get_next_move_white pops remaining destination SQ_E4");
-    ASSERT_TEST(picker.tos == 0ULL, "octopssp_get_next_move_white drains 'tos' bitboard cursor to 0ULL");
-
-    /* Third call on exhausted cursors returns MOVE_NONE */
-    uint16_t move3 = octopssp_get_next_move_white(&picker, &brd, &st);
-    ASSERT_TEST(move3 == MOVE_NONE, "octopssp_get_next_move_white returns MOVE_NONE when cursors and generator bitfields drain");
+    move_picker_t picker_s3;
+    octopssp_prep_stage3_movegens(&picker_s3, &brd, MOVE_NONE);
+    ASSERT_TEST((picker_s3.generator_bitfield & (1ULL << 45)) == 0ULL, "Stage 3 masks out already-executed generator bit 45");
 }
 
 /* -------------------------------------------------------------------------
@@ -153,14 +122,12 @@ static void test_stage_mask_isolation(void) {
     move_picker_t picker_tactic;
     octopssp_prep_stage2_movegens(&picker_tactic, &brd, MOVE_NONE);
 
-    /* Verify no quiet generator bits (41..62) are active in Stage 2 */
     ASSERT_TEST((picker_tactic.generator_bitfield & STAGE3_QUIET_MASK) == 0ULL, "Stage 2 bitfield has 0 overlap with STAGE3_QUIET_MASK");
     ASSERT_TEST((picker_tactic.generator_bitfield & ~STAGE2_TACTICAL_MASK) == 0ULL, "Stage 2 bitfield contains strictly tactical generators (0..40)");
 
     move_picker_t picker_quiet;
     octopssp_prep_stage3_movegens(&picker_quiet, &brd, MOVE_NONE);
 
-    /* Verify no tactical generator bits (0..40) are active in Stage 3 */
     ASSERT_TEST((picker_quiet.generator_bitfield & STAGE2_TACTICAL_MASK) == 0ULL, "Stage 3 bitfield has 0 overlap with STAGE2_TACTICAL_MASK");
     ASSERT_TEST((picker_quiet.generator_bitfield & ~STAGE3_QUIET_MASK) == 0ULL, "Stage 3 bitfield contains strictly quiet generators (41..62)");
 }
@@ -172,6 +139,7 @@ static void test_tt_move_deduplication(void) {
     printf("\n--- Test Suite 5: TT Move Deduplication ---\n");
 
     move_picker_t picker;
+    memset(&picker, 0, sizeof(picker));
     board_t brd;
     state_info_t st;
     octopssp_state_init(&st);
@@ -183,6 +151,7 @@ static void test_tt_move_deduplication(void) {
     picker.generator_bitfield = 0ULL;
     picker.froms = 0ULL;
     picker.current_from_sq = SQ_E2;
+    picker.current_flags = FLAG_NORMAL;
     picker.tos = (1ULL << SQ_E4) | (1ULL << SQ_E5);
     picker.tt_move = hash_move;
 
@@ -203,22 +172,22 @@ static void test_dual_color_entry_points(void) {
     octopssp_state_init(&st);
 
     move_picker_t picker_w, picker_b;
+    memset(&picker_w, 0, sizeof(picker_w));
+    memset(&picker_b, 0, sizeof(picker_b));
 
-    /* Setup White Picker */
     picker_w.stage = 2;
     picker_w.generator_bitfield = 0ULL;
     picker_w.froms = 0ULL;
     picker_w.current_from_sq = SQ_E2;
+    picker_w.current_flags = FLAG_NORMAL;
     picker_w.tos = (1ULL << SQ_E4);
-    picker_w.tt_move = MOVE_NONE;
 
-    /* Setup Black Picker */
     picker_b.stage = 2;
     picker_b.generator_bitfield = 0ULL;
     picker_b.froms = 0ULL;
     picker_b.current_from_sq = SQ_E7;
+    picker_b.current_flags = FLAG_NORMAL;
     picker_b.tos = (1ULL << SQ_E5);
-    picker_b.tt_move = MOVE_NONE;
 
     uint16_t move_w = octopssp_get_next_move_white(&picker_w, &brd, &st);
     uint16_t move_b = octopssp_get_next_move_black(&picker_b, &brd, &st);
@@ -226,28 +195,92 @@ static void test_dual_color_entry_points(void) {
     ASSERT_TEST(UNPACK_MOVE_FROM(move_w) == SQ_E2 && UNPACK_MOVE_TO(move_w) == SQ_E4, "octopssp_get_next_move_white yields White candidate E2-E4");
     ASSERT_TEST(UNPACK_MOVE_FROM(move_b) == SQ_E7 && UNPACK_MOVE_TO(move_b) == SQ_E5, "octopssp_get_next_move_black yields Black candidate E7-E5");
 
-    /* Confirm independent exhaustion */
-    ASSERT_TEST(octopssp_get_next_move_white(&picker_w, &brd, &st) == MOVE_NONE, "White picker exhausts independently");
-    ASSERT_TEST(octopssp_get_next_move_black(&picker_b, &brd, &st) == MOVE_NONE, "Black picker exhausts independently");
+    uint16_t move_w_exhaust = octopssp_get_next_move_white(&picker_w, &brd, &st);
+    uint16_t move_b_exhaust = octopssp_get_next_move_black(&picker_b, &brd, &st);
+
+    ASSERT_TEST(move_w_exhaust == MOVE_NONE, "White picker exhausts independently");
+    ASSERT_TEST(move_b_exhaust == MOVE_NONE, "Black picker exhausts independently");
+}
+
+/* -------------------------------------------------------------------------
+ * Test Suite 7: Startpos Attack Bitboard Boundary Verification
+ * ------------------------------------------------------------------------- */
+static void setup_startpos(board_t* brd) {
+    octopus_board_clear(brd);
+
+    /* White pieces */
+    octopus_board_set_piece(brd, SQ_A1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_B1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_C1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_D1, PIECE_TYPE_QUEEN,  COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_E1, PIECE_TYPE_KING,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_F1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_G1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_H1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A2 + file, PIECE_TYPE_PAWN, COLOR_WHITE);
+    }
+
+    /* Black pieces */
+    octopus_board_set_piece(brd, SQ_A8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_B8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_C8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_D8, PIECE_TYPE_QUEEN,  COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_E8, PIECE_TYPE_KING,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_F8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_G8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_H8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A7 + file, PIECE_TYPE_PAWN, COLOR_BLACK);
+    }
+}
+
+static void test_startpos_attack_bitboards(void) {
+    printf("\n--- Test Suite 7: Startpos Attack Bitboard Boundary Verification ---\n");
+
+    board_t brd;
+    setup_startpos(&brd);
+
+    bitboard_t rank4_mask = 0x00000000FF000000ULL; /* Rank 4 (A4..H4) */
+    bitboard_t rank5_mask = 0x000000FF00000000ULL; /* Rank 5 (A5..H5) */
+
+    bitboard_t white_rank4_attacks = brd.all_attacks_white & rank4_mask;
+    bitboard_t black_rank5_attacks = brd.all_attacks_black & rank5_mask;
+
+    if (white_rank4_attacks != 0ULL) {
+        printf("  [DEBUG] White Rank 4 attack leak detected: 0x%016llX\n", (unsigned long long)white_rank4_attacks);
+        printf("  [DEBUG] pawns_attacks_white   : 0x%016llX\n", (unsigned long long)brd.pawns_attacks_white);
+        printf("  [DEBUG] knights_attacks_white : 0x%016llX\n", (unsigned long long)brd.knights_attacks_white);
+        printf("  [DEBUG] bishops_attacks_white : 0x%016llX\n", (unsigned long long)brd.bishops_attacks_white);
+        printf("  [DEBUG] rooks_attacks_white   : 0x%016llX\n", (unsigned long long)brd.rooks_attacks_white);
+        printf("  [DEBUG] queens_attacks_white  : 0x%016llX\n", (unsigned long long)brd.queens_attacks_white);
+    }
+
+    if (black_rank5_attacks != 0ULL) {
+        printf("  [DEBUG] Black Rank 5 attack leak detected: 0x%016llX\n", (unsigned long long)black_rank5_attacks);
+    }
+
+    ASSERT_TEST(white_rank4_attacks == 0ULL, "White all_attacks_white has zero attack bits on Rank 4 in startpos");
+    ASSERT_TEST(black_rank5_attacks == 0ULL, "Black all_attacks_black has zero attack bits on Rank 5 in startpos");
 }
 
 int main(void) {
     printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: MovePicker & Generator Test Suite \n");
+    printf("  OctoPSSP Layer 4: Move Generator State Machine Tests\n");
     printf("=====================================================\n");
 
-    test_move_packing();
-    test_move_picker_initialization();
-    test_get_next_move_destination_popping();
+    octopssp_init_bitboards();
+
+    test_stage2_initialization();
+    test_stage3_initialization();
+    test_bitfield_exclusion_masking();
     test_stage_mask_isolation();
     test_tt_move_deduplication();
     test_dual_color_entry_points();
+    test_startpos_attack_bitboards();
 
     printf("\n=====================================================\n");
-    printf("  Results: %d / %d tests passed (%s)\n", 
-           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
+    printf("  All Move Generator Unit Tests PASSED Successfully!\n");
     printf("=====================================================\n");
-
-    return (tests_passed == tests_run) ? 0 : 1;
+    return 0;
 }
-

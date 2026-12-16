@@ -47,10 +47,27 @@ struct state_info {
     bitboard            pinned_pieces;         /* Active color pinned piece bitmask */
     bitboard            pin_ray[64];           /* Precomputed king-to-pinner ray masks per square */
 
-    /* 3. Deferred HalfKA NNUE Change Log */
+    /* 3. Saved Attack Bitboards (Preserves parent board_t attack masks across Make/Unmake) */
+    bitboard_t          saved_pawns_attacks_white;
+    bitboard_t          saved_knights_attacks_white;
+    bitboard_t          saved_bishops_attacks_white;
+    bitboard_t          saved_rooks_attacks_white;
+    bitboard_t          saved_queens_attacks_white;
+    bitboard_t          saved_king_attacks_white;
+    bitboard_t          saved_all_attacks_white;
+
+    bitboard_t          saved_pawns_attacks_black;
+    bitboard_t          saved_knights_attacks_black;
+    bitboard_t          saved_bishops_attacks_black;
+    bitboard_t          saved_rooks_attacks_black;
+    bitboard_t          saved_queens_attacks_black;
+    bitboard_t          saved_king_attacks_black;
+    bitboard_t          saved_all_attacks_black;
+
+    /* 4. Deferred HalfKA NNUE Change Log */
     dirty_log_t         dirty_log;             /* Incremental piece mutation log */
 
-    /* 4. History Stack Linkage */
+    /* 5. History Stack Linkage */
     struct state_info*  previous;              /* Pointer to parent ply state frame */
 };
 
@@ -71,9 +88,25 @@ static inline void octopssp_state_init(state_info_t* st) {
     for (int i = 0; i < 64; i++) {
         st->pin_ray[i] = 0ULL;
     }
+
+    st->saved_pawns_attacks_white   = 0ULL;
+    st->saved_knights_attacks_white = 0ULL;
+    st->saved_bishops_attacks_white = 0ULL;
+    st->saved_rooks_attacks_white   = 0ULL;
+    st->saved_queens_attacks_white  = 0ULL;
+    st->saved_king_attacks_white    = 0ULL;
+    st->saved_all_attacks_white     = 0ULL;
+
+    st->saved_pawns_attacks_black   = 0ULL;
+    st->saved_knights_attacks_black = 0ULL;
+    st->saved_bishops_attacks_black = 0ULL;
+    st->saved_rooks_attacks_black   = 0ULL;
+    st->saved_queens_attacks_black  = 0ULL;
+    st->saved_king_attacks_black    = 0ULL;
+    st->saved_all_attacks_black     = 0ULL;
+
     st->dirty_log.dirty_num = 0;
     st->previous = NULL;
 }
 
 #endif /* OCTOPSSP_STATE_INFO_H */
-

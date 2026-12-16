@@ -1,9 +1,9 @@
-/* =========================================================================
- * src/octopssp/include/unmakemove_impl.h - Color-Specialized UnmakeMove Impl
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * Note: Intended for perspective macro expansion via macro_utils.h
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/templates/unmakemove_tmpl.h - Color-Specialized Unmake Move  */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* Note: Intended for perspective macro expansion via macro_utils.h         */
+/* ========================================================================= */
 
 void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_t* st) {
     if (!brd || !st || move == MOVE_NONE) return;
@@ -16,16 +16,11 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
     bitboard_t to_bb   = (1ULL << to_sq);
     bitboard_t from_to_bb = from_bb | to_bb;
 
-    /* 1. Normal Moves & Non-Promotion Captures */
-    if (flags < FLAG_PROMOTION_KNIGHT || flags > FLAG_PROMOTION_QUEEN) {
-        piece_type_t moving_piece = PIECE_TYPE_NONE;
-        if (brd->PLAYER(pawns) & to_bb)        moving_piece = PIECE_TYPE_PAWN;
-        else if (brd->PLAYER(knights) & to_bb) moving_piece = PIECE_TYPE_KNIGHT;
-        else if (brd->PLAYER(bishops) & to_bb) moving_piece = PIECE_TYPE_BISHOP;
-        else if (brd->PLAYER(rooks) & to_bb)   moving_piece = PIECE_TYPE_ROOK;
-        else if (brd->PLAYER(queens) & to_bb)  moving_piece = PIECE_TYPE_QUEEN;
-        else if (brd->PLAYER(king) & to_bb)    moving_piece = PIECE_TYPE_KING;
+    /* 1. Identify Moving Piece Type from dirty_log */
+    piece_type_t moving_piece = st->dirty_log.piece[0];
 
+    /* 2. Revert Primary Piece Movement */
+    if (flags < FLAG_PROMOTION_KNIGHT || flags > FLAG_PROMOTION_QUEEN) {
         if (moving_piece == PIECE_TYPE_PAWN)        brd->PLAYER(pawns)   ^= from_to_bb;
         else if (moving_piece == PIECE_TYPE_KNIGHT) brd->PLAYER(knights) ^= from_to_bb;
         else if (moving_piece == PIECE_TYPE_BISHOP) brd->PLAYER(bishops) ^= from_to_bb;
@@ -34,19 +29,10 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         else if (moving_piece == PIECE_TYPE_KING)   brd->PLAYER(king)    ^= from_to_bb;
 
         brd->PLAYER(all_pieces) ^= from_to_bb;
-
-        /* Restore captured piece (standard non-EP capture) */
-        if (st->captured_piece != PIECE_TYPE_NONE && flags != FLAG_EN_PASSANT) {
-            if (st->captured_piece == PIECE_TYPE_PAWN)        brd->OPPONENT(pawns)   |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_KNIGHT) brd->OPPONENT(knights) |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_BISHOP) brd->OPPONENT(bishops) |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_ROOK)   brd->OPPONENT(rooks)   |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_QUEEN)  brd->OPPONENT(queens)  |= to_bb;
-
-            brd->OPPONENT(all_pieces) |= to_bb;
-        }
     } else {
-        /* 2. Promotion Reversal */
+        /* Revert Promotion */
+        brd->PLAYER(pawns) |= from_bb;
+
         piece_type_t promo_piece = PIECE_TYPE_QUEEN;
         if (flags == FLAG_PROMOTION_KNIGHT)      promo_piece = PIECE_TYPE_KNIGHT;
         else if (flags == FLAG_PROMOTION_BISHOP) promo_piece = PIECE_TYPE_BISHOP;
@@ -58,36 +44,38 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         else if (promo_piece == PIECE_TYPE_ROOK)   brd->PLAYER(rooks)   ^= to_bb;
         else if (promo_piece == PIECE_TYPE_QUEEN)  brd->PLAYER(queens)  ^= to_bb;
 
-        brd->PLAYER(pawns) |= from_bb;
         brd->PLAYER(all_pieces) ^= from_to_bb;
+    }
 
-        if (st->captured_piece != PIECE_TYPE_NONE) {
-            if (st->captured_piece == PIECE_TYPE_PAWN)        brd->OPPONENT(pawns)   |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_KNIGHT) brd->OPPONENT(knights) |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_BISHOP) brd->OPPONENT(bishops) |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_ROOK)   brd->OPPONENT(rooks)   |= to_bb;
-            else if (st->captured_piece == PIECE_TYPE_QUEEN)  brd->OPPONENT(queens)  |= to_bb;
+    /* 3. Revert Captures (Standard Captures & En Passant) */
+    if (st->captured_piece != PIECE_TYPE_NONE) {
+        square_t cap_sq = to_sq;
+        if (flags == FLAG_EN_PASSANT) {
+#if PLAYER_COLOR == white
+            cap_sq = to_sq - 8;
+#else
+            cap_sq = to_sq + 8;
+#endif
+        }
+        bitboard_t cap_bb = (1ULL << cap_sq);
 
-            brd->OPPONENT(all_pieces) |= to_bb;
+        if (st->captured_piece == PIECE_TYPE_PAWN)        brd->OPPONENT(pawns)   |= cap_bb;
+        else if (st->captured_piece == PIECE_TYPE_KNIGHT) brd->OPPONENT(knights) |= cap_bb;
+        else if (st->captured_piece == PIECE_TYPE_BISHOP) brd->OPPONENT(bishops) |= cap_bb;
+        else if (st->captured_piece == PIECE_TYPE_ROOK)   brd->OPPONENT(rooks)   |= cap_bb;
+        else if (st->captured_piece == PIECE_TYPE_QUEEN)  brd->OPPONENT(queens)  |= cap_bb;
+
+        brd->OPPONENT(all_pieces) |= cap_bb;
+
+        if (flags == FLAG_EN_PASSANT) {
+            brd->file_pieces ^= file_lomask[cap_sq];
+            brd->a1h8_pieces ^= a1h8_lomask[cap_sq];
+            brd->a8h1_pieces ^= a8h1_lomask[cap_sq];
         }
     }
 
-    /* 3. Special Move Rule Reversals */
-    if (flags == FLAG_EN_PASSANT) {
-#if PLAYER_COLOR == white
-        square_t cap_sq = to_sq - 8;
-#else
-        square_t cap_sq = to_sq + 8;
-#endif
-        bitboard_t cap_bb = (1ULL << cap_sq);
-
-        brd->OPPONENT(pawns) |= cap_bb;
-        brd->OPPONENT(all_pieces) |= cap_bb;
-
-        brd->file_pieces ^= file_lomask[cap_sq];
-        brd->a1h8_pieces ^= a1h8_lomask[cap_sq];
-        brd->a8h1_pieces ^= a8h1_lomask[cap_sq];
-    } else if (flags == FLAG_CASTLE_SHORT) {
+    /* 4. Revert Special Castling Rook Movements */
+    if (flags == FLAG_CASTLE_SHORT) {
 #if PLAYER_COLOR == white
         square_t rfrom = SQ_H1, rto = SQ_F1;
 #else
@@ -113,10 +101,23 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         brd->a8h1_pieces ^= a8h1_lomask[rfrom] ^ a8h1_lomask[rto];
     }
 
-    /* 4. Master Occupancies & Rotated Line Slicing Synchronization */
+    /* 5. Master Occupancies & Rotated Line Slicing Synchronization */
     brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
-    brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
-    brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
-    brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
-}
 
+    if (flags == FLAG_EN_PASSANT) {
+        /* cap_sq handled in Section 3; update from_sq and to_sq here */
+        brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
+    } else if (st->captured_piece != PIECE_TYPE_NONE) {
+        /* Standard Capture Reversal: from_sq (0->1), to_sq (1->1, net 0 change at to_sq) */
+        brd->file_pieces ^= file_lomask[from_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq];
+    } else {
+        /* Quiet Move Reversal: from_sq (0->1), to_sq (1->0) */
+        brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
+        brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+        brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
+    }
+}
