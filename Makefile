@@ -30,7 +30,7 @@ TEST_PRNG_SRC     := $(TESTS_DIR)/test_prng.c
 TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
 TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
-TEST_MOVES_SRC := $(TESTS_DIR)/test_moves.c
+TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 
 # Object files
 LAYER2_OBJS   := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
@@ -46,7 +46,7 @@ TEST_PRNG_OBJ     := $(BUILD_DIR)/tests/test_prng.o
 TEST_ZOBRIST_OBJ  := $(BUILD_DIR)/tests/test_zobrist.o
 TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
 TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
-TEST_MOVES_OBJ := $(BUILD_DIR)/tests/test_moves.o
+TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 
 # Output Binaries
 TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
@@ -55,7 +55,7 @@ TEST_PRNG_BIN     := $(BIN_DIR)/test_prng
 TEST_ZOBRIST_BIN  := $(BIN_DIR)/test_zobrist
 TEST_TT_BIN       := $(BIN_DIR)/test_tt
 TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
-TEST_MOVES_BIN := $(BIN_DIR)/test_moves
+TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 
 TEST_PERFT_SRC := $(TESTS_DIR)/test_perft.c
 TEST_PERFT_OBJ := $(BUILD_DIR)/tests/test_perft.o
@@ -105,7 +105,7 @@ $(TEST_MOVEGENS_BIN): $(LAYER2_OBJS) $(MOVEGENS_OBJ) $(TEST_MOVEGENS_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-$(TEST_MOVES_BIN): $(LAYER2_OBJS) $(LAYER4_OBJS) ${MOVES_OBJ} $(TEST_MOVES_OBJ)
+$(TEST_MOVES_BIN): $(LAYER2_OBJS) $(LAYER4_OBJS) $(MOVES_OBJ) $(TEST_MOVES_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -136,7 +136,9 @@ test_layer3: dirs $(TEST_TT_BIN)
 # Target: Build Layer 4 test binaries (compilation only)
 test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
 
+# Target: Calculate source SHA-256 digests prior to cleaning build tree
 clean:
+	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort)
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
+	
 	@echo "Cleaned build artifacts."
-
