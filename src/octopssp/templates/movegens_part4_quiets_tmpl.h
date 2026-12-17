@@ -3,7 +3,7 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 4 of 4 (v2 Fixed): Stage 3 Quiet Sub-Generators (Indices 41..62)     */
+/* Part 4 of 4 (v3 Fixed): Stage 3 Quiet Sub-Generators (Indices 41..62)     */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
 /* Coverage: Quiet Pawn Pushes (41..43), Quiet Piece Steps (44..62)         */
 /* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
@@ -40,13 +40,17 @@
         /* 3. INDEPENDENT TIER CLASSIFICATION REQUIREMENT:                       */
         /*    p1_raw (Rank 3) and p2_raw (Rank 4) MUST be calculated from unblocked*/
         /*    pawn push rays independently BEFORE applying defense masks.         */
-        /*    Note that p2_safe already performs `& brd->PLAYER(all_attacks)`.   */
-        /*    Do NOT add redundant `& brd->PLAYER(all_attacks)` calls on assignment*/
-        /*    as it is bitwise idempotent (A & A = A) and obscures logic intent.  */
+        /*    Double pushes (p2_raw) are only Tier 1 Safe if defended by non-pawn */
+        /*    friendly piece coverage:                                           */
+        /*       p2_safe = andn(OPPONENT(all_attacks), p2_raw)                   */
+        /*                 & (PLAYER(all_attacks) & ~PLAYER(pawns_attacks));     */
         /*                                                                       */
         /* EXTREME CAUTION: Any refactoring of p1_raw/p2_raw or quiet tier labels*/
         /* MUST be validated against `./bin/test_perft` (Depth 2 = 400 nodes).   */
         /* --------------------------------------------------------------------- */
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-label"
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_mov_pawns_safe):
@@ -64,7 +68,7 @@
                 bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
                 bitboard_t p1_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p1_raw) & brd->PLAYER(all_attacks);
                 bitboard_t p2_raw = (p1_raw != 0ULL && (from_bb & PLAYER_PAWN_START_RANK)) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
-                bitboard_t p2_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2_raw) & brd->PLAYER(all_attacks);
+                bitboard_t p2_safe = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2_raw) & (brd->PLAYER(all_attacks) & ~brd->PLAYER(pawns_attacks));
                 picker->tos = p1_safe | p2_safe;
             }
             continue;

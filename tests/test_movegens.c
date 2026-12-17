@@ -50,13 +50,17 @@
 #include "../movegens.h"
 #endif
 
-#define ASSERT_TEST(cond, msg) \
+static int tests_run = 0;
+static int tests_passed = 0;
+
+#define ASSERT_TEST(cond, name) \
     do { \
-        if (!(cond)) { \
-            printf("[FAIL] %s (line %d)\n", msg, __LINE__); \
-            exit(1); \
+        tests_run++; \
+        if (cond) { \
+            tests_passed++; \
+            printf("[PASS] %s\n", name); \
         } else { \
-            printf("[PASS] %s\n", msg); \
+            printf("[FAIL] %s (line %d)\n", name, __LINE__); \
         } \
     } while (0)
 
@@ -73,7 +77,7 @@ static void test_stage2_initialization(void) {
     octopssp_prep_stage2_movegens(&picker, &brd, MOVE_NONE);
 
     ASSERT_TEST(picker.stage == 2, "octopssp_prep_stage2_movegens sets stage to 2");
-    ASSERT_TEST(picker.generator_bitfield == STAGE2_TACTICAL_MASK, "octopssp_prep_stage2_movegens activates Stage 2 tactical bitmask (Indices 0..40)");
+    ASSERT_TEST(picker.generator_bitfield == STAGE2_TACTICAL_MASK, "octopssp_prep_stage2_movegens activates Stage 2 tactical bitmask (Indices 0..37)");
 }
 
 /* -------------------------------------------------------------------------
@@ -89,7 +93,7 @@ static void test_stage3_initialization(void) {
     octopssp_prep_stage3_movegens(&picker, &brd, MOVE_NONE);
 
     ASSERT_TEST(picker.stage == 3, "octopssp_prep_stage3_movegens sets stage to 3");
-    ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 41..62)");
+    ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 38..63)");
 }
 
 /* -------------------------------------------------------------------------
@@ -123,13 +127,13 @@ static void test_stage_mask_isolation(void) {
     octopssp_prep_stage2_movegens(&picker_tactic, &brd, MOVE_NONE);
 
     ASSERT_TEST((picker_tactic.generator_bitfield & STAGE3_QUIET_MASK) == 0ULL, "Stage 2 bitfield has 0 overlap with STAGE3_QUIET_MASK");
-    ASSERT_TEST((picker_tactic.generator_bitfield & ~STAGE2_TACTICAL_MASK) == 0ULL, "Stage 2 bitfield contains strictly tactical generators (0..40)");
+    ASSERT_TEST((picker_tactic.generator_bitfield & ~STAGE2_TACTICAL_MASK) == 0ULL, "Stage 2 bitfield contains strictly tactical generators (0..37)");
 
     move_picker_t picker_quiet;
     octopssp_prep_stage3_movegens(&picker_quiet, &brd, MOVE_NONE);
 
     ASSERT_TEST((picker_quiet.generator_bitfield & STAGE2_TACTICAL_MASK) == 0ULL, "Stage 3 bitfield has 0 overlap with STAGE2_TACTICAL_MASK");
-    ASSERT_TEST((picker_quiet.generator_bitfield & ~STAGE3_QUIET_MASK) == 0ULL, "Stage 3 bitfield contains strictly quiet generators (41..62)");
+    ASSERT_TEST((picker_quiet.generator_bitfield & ~STAGE3_QUIET_MASK) == 0ULL, "Stage 3 bitfield contains strictly quiet generators (38..63)");
 }
 
 /* -------------------------------------------------------------------------
@@ -280,7 +284,8 @@ int main(void) {
     test_startpos_attack_bitboards();
 
     printf("\n=====================================================\n");
-    printf("  All Move Generator Unit Tests PASSED Successfully!\n");
+    printf("  Results: %d / %d tests passed (%s)\n",
+           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("=====================================================\n");
-    return 0;
+    return (tests_passed == tests_run) ? 0 : 1;
 }

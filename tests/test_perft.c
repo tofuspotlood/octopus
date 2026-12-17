@@ -1,5 +1,5 @@
 /* =========================================================================
- * tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite & Divide-and-Conquer
+ * tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite & Stateful Invariants
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <time.h>
+#include <assert.h>
 
 #include "types.h"
 #include "bitboards.h"
@@ -35,18 +36,17 @@ static uint64_t total_nodes_all_tests = 0ULL;
         } \
     } while (0)
 
-/* Visualizer Helper: Prints a 64-bit bitboard as an 8x8 ASCII board */
+/* ========================================================================= */
+/* Diagnostic Feature 1: Root Node Bitfield State Printing                  */
+/* ========================================================================= */
+
 static void print_bitboard_ascii(const char* label, bitboard_t bb) {
     printf("--- Bitboard Visualizer: %s (0x%016llX) ---\n", label, (unsigned long long)bb);
-    for (int rank = 7; rank >= 0; rank--) {
-        printf("  %d |", rank + 1);
-        for (int file = 0; file < 8; file++) {
-            int sq = rank * 8 + file;
-            if (bb & (1ULL << sq)) {
-                printf(" 1");
-            } else {
-                printf(" .");
-            }
+    for (int r = 7; r >= 0; r--) {
+        printf("  %d | ", r + 1);
+        for (int f = 0; f < 8; f++) {
+            int sq = r * 8 + f;
+            printf("%c ", (bb & (1ULL << sq)) ? '1' : '.');
         }
         printf("\n");
     }
@@ -54,7 +54,6 @@ static void print_bitboard_ascii(const char* label, bitboard_t bb) {
     printf("      a b c d e f g h\n\n");
 }
 
-/* Diagnostic Helper: Dumps complete root state registers and attack maps */
 static void octopssp_dump_root_bitfield_state(const board_t* brd, const state_info_t* st, color_t active_color, const char* pos_name) {
     printf("\n=====================================================\n");
     printf("  ROOT BITFIELD DIAGNOSTIC DUMP: %s\n", pos_name);
@@ -75,6 +74,64 @@ static void octopssp_dump_root_bitfield_state(const board_t* brd, const state_in
     print_bitboard_ascii("Black Attack Coverage (all_attacks_black)", brd->all_attacks_black);
 }
 
+/* ========================================================================= */
+/* Diagnostic Feature 2: Stateful Invariant Verification Guard              */
+/* ========================================================================= */
+
+static void octopssp_assert_board_invariants(const board_t* brd, const state_info_t* st, const char* location) {
+    if (!brd || !st) return;
+
+    if (!octopus_board_check(brd)) {
+        fprintf(stderr, "\n[STATE CORRUPTION FATAL at %s]\n", location);
+
+        bitboard_t calc_white = brd->pawns_white | brd->knights_white | brd->bishops_white |
+                                brd->rooks_white | brd->queens_white | brd->king_white;
+        bitboard_t calc_black = brd->pawns_black | brd->knights_black | brd->bishops_black |
+                                brd->rooks_black | brd->queens_black | brd->king_black;
+        if (brd->all_pieces_white != calc_white)
+            fprintf(stderr, "  all_pieces_white desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces_white, (unsigned long long)calc_white);
+        if (brd->all_pieces_black != calc_black)
+            fprintf(stderr, "  all_pieces_black desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces_black, (unsigned long long)calc_black);
+        if (brd->all_pieces != (calc_white | calc_black))
+            fprintf(stderr, "  all_pieces union desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces, (unsigned long long)(calc_white | calc_black));
+        if ((calc_white & calc_black) != 0ULL)
+            fprintf(stderr, "  Color occupancy overlap: 0x%016llX\n", (unsigned long long)(calc_white & calc_black));
+
+        bitboard_t calc_file = 0ULL, calc_a1h8 = 0ULL, calc_a8h1 = 0ULL;
+        for (int s = 0; s < 64; s++) {
+            if (brd->all_pieces & (1ULL << s)) {
+                calc_file |= file_lomask[s];
+                calc_a1h8 |= a1h8_lomask[s];
+                calc_a8h1 |= a8h1_lomask[s];
+            }
+        }
+        if (brd->file_pieces != calc_file)
+            fprintf(stderr, "  file_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->file_pieces, (unsigned long long)calc_file);
+        if (brd->a1h8_pieces != calc_a1h8)
+            fprintf(stderr, "  a1h8_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->a1h8_pieces, (unsigned long long)calc_a1h8);
+        if (brd->a8h1_pieces != calc_a8h1)
+            fprintf(stderr, "  a8h1_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->a8h1_pieces, (unsigned long long)calc_a8h1);
+
+        board_t temp = *brd;
+        octopus_board_update_attacks(&temp, COLOR_WHITE);
+        octopus_board_update_attacks(&temp, COLOR_BLACK);
+        if (brd->all_attacks_white != temp.all_attacks_white)
+            fprintf(stderr, "  all_attacks_white desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_attacks_white, (unsigned long long)temp.all_attacks_white);
+        if (brd->all_attacks_black != temp.all_attacks_black)
+            fprintf(stderr, "  all_attacks_black desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_attacks_black, (unsigned long long)temp.all_attacks_black);
+
+        board_t temp_pin = *brd;
+        temp_pin.pinned_pieces = 0ULL;
+        for (int s = 0; s < 64; s++) temp_pin.pin_ray[s] = 0ULL;
+        octopus_board_update_pins(&temp_pin, COLOR_WHITE);
+        octopus_board_update_pins(&temp_pin, COLOR_BLACK);
+        if (brd->pinned_pieces != temp_pin.pinned_pieces)
+            fprintf(stderr, "  pinned_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->pinned_pieces, (unsigned long long)temp_pin.pinned_pieces);
+
+        exit(1);
+    }
+}
+
 /* Helper: Recompute attack bitboards, pin masks, pin rays, and checker masks at node entry */
 static inline void octopssp_update_node_state(board_t* brd, state_info_t* st, color_t active_color) {
     if (!brd || !st) return;
@@ -83,9 +140,14 @@ static inline void octopssp_update_node_state(board_t* brd, state_info_t* st, co
     octopus_board_update_attacks(brd, COLOR_WHITE);
     octopus_board_update_attacks(brd, COLOR_BLACK);
 
-    /* 2. Synchronize active color pin masks and pin rays */
-    octopus_board_update_pins(brd, active_color);
-    st->pinned_pieces = brd->pinned_pieces;
+    /* 2. Synchronize pin masks and pin rays for both colors */
+    octopus_board_update_pins(brd, COLOR_WHITE);
+    octopus_board_update_pins(brd, COLOR_BLACK);
+
+    st->pinned_pieces = (active_color == COLOR_WHITE)
+        ? (brd->pinned_pieces & brd->all_pieces_white)
+        : (brd->pinned_pieces & brd->all_pieces_black);
+
     for (int i = 0; i < 64; i++) {
         st->pin_ray[i] = brd->pin_ray[i];
     }
@@ -115,49 +177,7 @@ static inline void octopssp_update_node_state(board_t* brd, state_info_t* st, co
     st->checkers = checkers;
 }
 
-/* Debug Verification Helper: Assert Board State Invariants */
-static void octopssp_assert_board_invariants(const board_t* brd, const state_info_t* st, const char* location) {
-    if (!brd || !st) return;
-
-    /* 1. Master Board Structural Integrity Check */
-    if (!octopus_board_check(brd)) {
-        fprintf(stderr, "[STATE CORRUPTION FATAL] octopus_board_check failed at %s!\n", location);
-        exit(1);
-    }
-
-    /* 2. Color Occupancy Parity */
-    bitboard_t calc_white = brd->pawns_white | brd->knights_white | brd->bishops_white |
-                            brd->rooks_white | brd->queens_white | brd->king_white;
-    bitboard_t calc_black = brd->pawns_black | brd->knights_black | brd->bishops_black |
-                            brd->rooks_black | brd->queens_black | brd->king_black;
-
-    if (brd->all_pieces_white != calc_white) {
-        fprintf(stderr, "[STATE CORRUPTION] White piece occupancy desync at %s! Expected 0x%016llX, got 0x%016llX\n",
-                location, (unsigned long long)calc_white, (unsigned long long)brd->all_pieces_white);
-        exit(1);
-    }
-
-    if (brd->all_pieces_black != calc_black) {
-        fprintf(stderr, "[STATE CORRUPTION] Black piece occupancy desync at %s! Expected 0x%016llX, got 0x%016llX\n",
-                location, (unsigned long long)calc_black, (unsigned long long)brd->all_pieces_black);
-        exit(1);
-    }
-
-    /* 3. Strict Color Disjointness (No Overlapping Pieces) */
-    if ((brd->all_pieces_white & brd->all_pieces_black) != 0ULL) {
-        fprintf(stderr, "[STATE CORRUPTION] Color occupancy overlap at %s! Overlap: 0x%016llX\n",
-                location, (unsigned long long)(brd->all_pieces_white & brd->all_pieces_black));
-        exit(1);
-    }
-
-    /* 4. Master Occupancy Union */
-    if (brd->all_pieces != (brd->all_pieces_white | brd->all_pieces_black)) {
-        fprintf(stderr, "[STATE CORRUPTION] Master occupancy union desync at %s!\n", location);
-        exit(1);
-    }
-}
-
-/* Recursive Depth-First Perft Traversal Engine */
+/* Recursive Depth-First Perft Traversal Engine with Invariant Assertions */
 static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     if (depth <= 0) return 1ULL;
 
@@ -233,7 +253,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
     return nodes;
 }
 
-/* Divide-and-Conquer Perft Breakdown: Prints per-move sub-tree node counts at root */
+/* Divide-and-Conquer Perft Breakdown */
 static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     if (depth <= 0) return 1ULL;
 
@@ -297,22 +317,18 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
 
             if (active_color == COLOR_WHITE) {
                 octopssp_make_move_white(brd, move, &child_st, st);
-                octopssp_update_node_state(brd, &child_st, next_color);
                 child_nodes = perft_driver(brd, &child_st, depth - 1, next_color);
                 octopssp_unmake_move_white(brd, move, &child_st);
-                octopssp_update_node_state(brd, st, active_color);
             } else {
                 octopssp_make_move_black(brd, move, &child_st, st);
-                octopssp_update_node_state(brd, &child_st, next_color);
                 child_nodes = perft_driver(brd, &child_st, depth - 1, next_color);
                 octopssp_unmake_move_black(brd, move, &child_st);
-                octopssp_update_node_state(brd, st, active_color);
             }
         }
 
         total_nodes += child_nodes;
         if (promo_char) {
-            printf("    %s%s%c   : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
+            printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
         } else {
             printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
         }
@@ -393,15 +409,12 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
         }
     }
 
-    /* Synchronize attack bitboards for FEN setup */
+    /* Synchronize attack bitboards and pins after FEN setup */
     octopssp_update_node_state(brd, st, *active_color);
 }
 
 /* Benchmark 1: Standard Start Position */
 static void test_perft_startpos(void) {
-    printf("\n=====================================================\n");
-    printf("  OctoPSSP Kernel: Stateful Perft Verification v3     \n");
-    printf("=====================================================\n");
     printf("\n--- Perft Benchmark 1: Standard Start Position ---\n");
     board_t brd;
     state_info_t st;
@@ -412,8 +425,8 @@ static void test_perft_startpos(void) {
 
     ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
 
-    /* Print divide breakdown for Depth 2 to isolate branch divergence */
-    perft_divide(&brd, &st, 2, active_color);
+    /* Print divide breakdown for Depth 4 to isolate sub-tree branch divergence */
+    perft_divide(&brd, &st, 4, active_color);
 
     ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "Startpos Depth 2");
     ASSERT_PERFT(8902ULL, perft_driver(&brd, &st, 3, active_color), "Startpos Depth 3");
@@ -429,9 +442,10 @@ static void test_perft_kiwetech(void) {
     color_t active_color;
     setup_fen(&brd, &st, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &active_color);
 
+    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Kiwetech Position");
+
     ASSERT_PERFT(48ULL, perft_driver(&brd, &st, 1, active_color), "Kiwetech Depth 1");
 
-    /* Print divide breakdown for Depth 2 if needed */
     perft_divide(&brd, &st, 4, active_color);
 
     ASSERT_PERFT(2039ULL, perft_driver(&brd, &st, 2, active_color), "Kiwetech Depth 2");
@@ -447,13 +461,14 @@ static void test_perft_pos3(void) {
     color_t active_color;
     setup_fen(&brd, &st, "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", &active_color);
 
-    /* Print divide breakdown for Depth 1 to see the exact 16 moves vs 14 expected */
+    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 3");
+
     perft_divide(&brd, &st, 1, active_color);
 
     ASSERT_PERFT(14ULL, perft_driver(&brd, &st, 1, active_color), "Position 3 Depth 1");
     ASSERT_PERFT(191ULL, perft_driver(&brd, &st, 2, active_color), "Position 3 Depth 2");
     ASSERT_PERFT(2812ULL, perft_driver(&brd, &st, 3, active_color), "Position 3 Depth 3");
-    ASSERT_PERFT(43238ULL, perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
+    ASSERT_PERFT(43238ULL, perft_driver(&brd, &st, 4, active_color), "Position 3 Depth 4");
     ASSERT_PERFT(674624ULL, perft_driver(&brd, &st, 5, active_color), "Position 3 Depth 5");
 }
 
@@ -465,7 +480,8 @@ static void test_perft_pos4(void) {
     color_t active_color;
     setup_fen(&brd, &st, "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", &active_color);
 
-    /* Print divide breakdown for Depth 1 to see the exact 5 moves vs 6 expected */
+    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 4");
+
     perft_divide(&brd, &st, 1, active_color);
 
     ASSERT_PERFT(6ULL, perft_driver(&brd, &st, 1, active_color), "Position 4 Depth 1");
@@ -476,7 +492,7 @@ static void test_perft_pos4(void) {
 
 int main(void) {
     printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: Multi-Depth Perft Verification    \n");
+    printf("  OctoPSSP Kernel: Stateful Perft Verification v8     \n");
     printf("=====================================================\n");
 
     octopssp_init_bitboards();

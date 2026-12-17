@@ -190,25 +190,28 @@ void octopus_board_update_attacks(board_t* brd, color_t side) {
 void octopus_board_update_pins(board_t* brd, color_t side) {
     if (!brd) return;
 
+    bitboard_t own_pieces = (side == COLOR_WHITE) ? brd->all_pieces_white : brd->all_pieces_black;
+
+    /* 1. Clear pinned_pieces bitmask ONLY for this side's friendly pieces */
+    brd->pinned_pieces &= ~own_pieces;
+
+    /* Purge abandoned pin bits on empty squares */
+    brd->pinned_pieces &= brd->all_pieces;
+
+    /* 2. Clear pin_ray array entries for empty squares and friendly pieces */
+    for (int sq = 0; sq < 64; sq++) {
+        if (!(brd->all_pieces & (1ULL << sq)) || (own_pieces & (1ULL << sq))) {
+            brd->pin_ray[sq] = 0ULL;
+        }
+    }
+
     bitboard_t king_bb = (side == COLOR_WHITE) ? brd->king_white : brd->king_black;
     if (!king_bb) return;
 
     uint32_t king_sq = (uint32_t)_tzcnt_u64(king_bb);
 
-    bitboard_t own_pieces     = (side == COLOR_WHITE) ? brd->all_pieces_white : brd->all_pieces_black;
     bitboard_t rooks_queens   = (side == COLOR_WHITE) ? (brd->rooks_black | brd->queens_black) : (brd->rooks_white | brd->queens_white);
     bitboard_t bishops_queens = (side == COLOR_WHITE) ? (brd->bishops_black | brd->queens_black) : (brd->bishops_white | brd->queens_white);
-
-    /* Clear pinned_pieces for this side's friendly piece squares */
-    brd->pinned_pieces &= ~own_pieces;
-
-    /* Clear pin_ray array entries for this side's friendly piece squares */
-    bitboard_t b = own_pieces;
-    while (b) {
-        uint32_t sq = (uint32_t)_tzcnt_u64(b);
-        brd->pin_ray[sq] = 0ULL;
-        b = _blsr_u64(b);
-    }
 
     /* Candidate pinners are enemy sliding pieces aligned with king_sq along unblocked rays */
     bitboard_t candidate_pinners = (rooks_queens   & (rank_attacks[0][king_sq] | file_attacks[0][king_sq])) |
@@ -304,6 +307,8 @@ void octopus_board_set_piece(board_t* brd, square_t sq, piece_type_t piece, colo
     octopus_board_update_attacks(brd, COLOR_BLACK);
 
     /* 6. Update Pins for both White and Black */
+    brd->pinned_pieces = 0ULL;
+    for (int i = 0; i < 64; i++) brd->pin_ray[i] = 0ULL;
     octopus_board_update_pins(brd, COLOR_WHITE);
     octopus_board_update_pins(brd, COLOR_BLACK);
 }
@@ -385,12 +390,17 @@ bool octopus_board_check(const board_t* brd) {
     if (brd->all_attacks_black     != temp.all_attacks_black)     return false;
 
     /* 7. Pin Coverage Check */
-    octopus_board_update_pins(&temp, COLOR_WHITE);
-    octopus_board_update_pins(&temp, COLOR_BLACK);
-
-    if (brd->pinned_pieces != temp.pinned_pieces) return false;
+    board_t temp_pin = *brd;
+    temp_pin.pinned_pieces = 0ULL;
     for (int s = 0; s < 64; s++) {
-        if (brd->pin_ray[s] != temp.pin_ray[s]) return false;
+        temp_pin.pin_ray[s] = 0ULL;
+    }
+    octopus_board_update_pins(&temp_pin, COLOR_WHITE);
+    octopus_board_update_pins(&temp_pin, COLOR_BLACK);
+
+    if (brd->pinned_pieces != temp_pin.pinned_pieces) return false;
+    for (int s = 0; s < 64; s++) {
+        if (brd->pin_ray[s] != temp_pin.pin_ray[s]) return false;
     }
 
     return true;
