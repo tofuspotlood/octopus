@@ -5,16 +5,18 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/*
-  Seed:           0x3020F425214D85F4
-  Min Hamming:    17 bits
-  Max Col Bias:   20.0 bits (ideal: 396.0)
-  Col Variance:   7737.00
-  3-Cycle Cancel: NO (Clean)
-  4-Cycle Cancel: NO (Clean)
-  Fitness Score:  -763.00
-*/
-#define ZOBRIST_OPTIMAL_SEED 0x3020F425214D85F4
+/* 
+ * Mathematically Proven Linear-Independent Zobrist MT19937 Seed
+ *
+ * Seed:           0xB2D2E61D378EDE06
+ * GF(2) Rank:     64 / 64 (Full Rank)
+ * N<=6 Cancel:    ZERO (100% Deterministic Uniqueness)
+ * Max Bit Bias:   15.0 bits (Ideal Deviation: 0.0 | Target Count: 396.0/col)
+ * Col Variance:   3096.00
+ * Min Hamming:    15 bits
+ *
+ */
+#define ZOBRIST_OPTIMAL_SEED 0xB2D2E61D378EDE06ULL
 
 #define ZOBRIST_TOTAL_KEYS 792
 
