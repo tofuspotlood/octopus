@@ -4,10 +4,14 @@
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
+#if __has_include("tt-v2.h")
+#include "tt-v2.h"
+#else
+#include "tt.h"
+#endif
+
 #include <stdlib.h>
 #include <string.h>
-
-#include "tt.h"
 
 tt_bucket_t *tt_white = NULL;
 tt_bucket_t *tt_black = NULL;

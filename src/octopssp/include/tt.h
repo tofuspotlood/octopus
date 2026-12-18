@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/octopssp/tt.h - Lockless Color-Partitioned Transposition Table Header
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/include/tt.h - Lockless Color-Partitioned Transposition Table */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #ifndef OCTOPSSP_TT_H
 #define OCTOPSSP_TT_H
@@ -12,8 +12,21 @@
 #include <stddef.h>
 #include <stdalign.h>
 
+#if __has_include("macro_utils.h")
 #include "macro_utils.h"
+#elif __has_include("octopssp/include/macro_utils.h")
+#include "octopssp/include/macro_utils.h"
+#else
+#include "../macro_utils.h"
+#endif
+
+#if __has_include("types.h")
 #include "types.h"
+#elif __has_include("octopssp/include/types.h")
+#include "octopssp/include/types.h"
+#else
+#include "../types.h"
+#endif
 
 #define TT_BUCKET_SIZE 4
 
@@ -23,7 +36,7 @@ typedef struct {
 } tt_entry_t;
 
 typedef struct {
-    tt_entry_t slots[TT_BUCKET_SIZE];
+    alignas(64) tt_entry_t slots[TT_BUCKET_SIZE];
 } tt_bucket_t;
 
 extern tt_bucket_t *tt_white;
@@ -127,14 +140,26 @@ static inline void octopssp_tt_write_generic(tt_bucket_t *tt, uint64_t zobrist_k
 /* 1. Compile White Specialization */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#include "tt_tmpl.h"
+#if __has_include("tt_impl.h")
+#include "tt_impl.h"
+#elif __has_include("octopssp/templates/tt_impl.h")
+#include "octopssp/templates/tt_impl.h"
+#else
+#include "../templates/tt_impl.h"
+#endif
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 /* 2. Compile Black Specialization */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#include "tt_tmpl.h"
+#if __has_include("tt_impl.h")
+#include "tt_impl.h"
+#elif __has_include("octopssp/templates/tt_impl.h")
+#include "octopssp/templates/tt_impl.h"
+#else
+#include "../templates/tt_impl.h"
+#endif
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 

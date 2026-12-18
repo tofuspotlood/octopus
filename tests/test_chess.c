@@ -245,4 +245,3 @@ int main(void) {
 
     return (tests_passed == tests_run) ? 0 : 1;
 }
-

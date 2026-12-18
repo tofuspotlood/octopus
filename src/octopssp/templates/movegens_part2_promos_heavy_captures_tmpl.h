@@ -3,18 +3,18 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 2 of 4 (v2 Fixed): Stage 2 Tactical Sub-Generators (Indices 0..24)             */
+/* Part 2 of 4 (v3 Refactored): Stage 2 Tactical Sub-Generators (Indices 0..21)     */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
-/* Coverage: Pawn Promotions (0..6), Heavy MVV-LVA Captures (7..24)          */
+/* Coverage: Pawn Promotions (0..3), Heavy MVV-LVA Captures (4..21)          */
 /* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
 /* Macro DSL Contract: Pure CONCAT(name, PLAYER_COLOR) via macro_utils.h     */
 /* ========================================================================= */
 
         /* ===================================================================== */
-        /* STAGE 2 TACTICAL SUB-GENERATOR LABELS (Indices 0..24)                 */
+        /* STAGE 2 TACTICAL SUB-GENERATOR LABELS (Indices 0..21)                 */
         /* ===================================================================== */
 
-        /* Pawn Promotions (Indices 0..6) */
+        /* Pawn Promotions (Indices 0..3) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_promote_pawns_queens):
             if (picker->froms == 0ULL) {
@@ -83,23 +83,11 @@
             }
             continue;
 
-        __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_safe):
-            continue;
-
-        __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_neutral):
-            continue;
-
-        __asm__ volatile (".p2align 6");
-        PLAYER(label_promote_pawns_open):
-            continue;
-
-        /* MVV-LVA Captures against Queens (Indices 7..12) */
+        /* MVV-LVA Captures against Queens (Indices 4..9) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_queens):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
+                picker->froms = brd->PLAYER(pawns);
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -168,11 +156,11 @@
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(queens);
             continue;
 
-        /* MVV-LVA Captures against Rooks (Indices 13..18) */
+        /* MVV-LVA Captures against Rooks (Indices 10..15) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_rooks):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
+                picker->froms = brd->PLAYER(pawns);
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -241,11 +229,11 @@
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(rooks);
             continue;
 
-        /* MVV-LVA Captures against Bishops (Indices 19..24) */
+        /* MVV-LVA Captures against Bishops (Indices 16..21) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_bishops):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
+                picker->froms = brd->PLAYER(pawns);
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);

@@ -42,7 +42,6 @@
 #include "../bitboards.h"
 #endif
 
-/* Perspective Macro Expansion for Attack Bitboard Updaters */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
 #if __has_include("attack_tmpl.h")
@@ -71,22 +70,27 @@
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
-#define NUM_GENERATORS 63
+#define NUM_GENERATORS 64
 
-/* Generator Stage Bitmasks (Indices 0..40 for Stage 2, Indices 41..62 for Stage 3) */
-#define STAGE2_TACTICAL_MASK 0x000001FFFFFFFFFFULL
-#define STAGE3_QUIET_MASK    0x7FFFFE0000000000ULL
+/* Stage Bitmasks (Indices 0..37 for Stage 2, Indices 38..63 for Stage 3) */
+#define STAGE2_TACTICAL_MASK 0x0000003FFFFFFFFFULL
+#define STAGE3_QUIET_MASK    0xFFFFFFC000000000ULL
 
-/* 16-Bit Move Packing Domain Macros */
-#define PACK_MOVE(from, to, flags) \
-    ((uint16_t)(((uint16_t)(to) & 0x3F) | (((uint16_t)(from) & 0x3F) << 6) | (((uint16_t)(flags) & 0x0F) << 12)))
+/* Dedicated Double Pawn Push Generator Bits (Indices 39, 46, 53, 59) */
+#define GEN_MOV_PAWNS_DOUBLE_SAFE      39
+#define GEN_MOV_PAWNS_DOUBLE_NEUTRAL   46
+#define GEN_MOV_PAWNS_DOUBLE_CONTESTED 53
+#define GEN_MOV_PAWNS_DOUBLE_HOSTILE   59
+
+#define DOUBLE_PAWN_PUSH_MASK ( (1ULL << GEN_MOV_PAWNS_DOUBLE_SAFE)      |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_NEUTRAL)   |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_CONTESTED) |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_HOSTILE) )
+
+#define PACK_MOVE(from, to, flags)     ((uint16_t)(((uint16_t)(to) & 0x3F) | (((uint16_t)(from) & 0x3F) << 6) | (((uint16_t)(flags) & 0x0F) << 12)))
 
 #define UNPACK_MOVE_TO(m)    ((uint8_t)((m) & 0x3F))
 #define UNPACK_MOVE_FROM(m)  ((uint8_t)(((m) >> 6) & 0x3F))
 #define UNPACK_MOVE_FLAGS(m) ((uint8_t)(((m) >> 12) & 0x0F))
 #define MOVE_NONE            0x0000U
 
-/* Move Flag Constants */
 enum {
     FLAG_NORMAL           = 0,
     FLAG_PROMOTION_KNIGHT = 1,
@@ -98,20 +102,18 @@ enum {
     FLAG_CASTLE_LONG      = 7
 };
 
-/* MovePicker State Frame (Instantiated per search stack frame) */
 typedef struct {
-    uint64_t generator_bitfield;  /* Active sub-generator indices (Bits 0..62) */
-    bitboard_t froms;             /* Active origin piece bitboard cursor */
-    bitboard_t tos;               /* Active destination target squares bitboard cursor */
-    uint32_t current_from_sq;     /* Currently selected origin square */
-    uint8_t  current_flags;       /* Move flags for active generator (FLAG_NORMAL, etc.) */
-    uint8_t  stage;               /* Active MovePicker stage (1..4) */
-    uint8_t  current_gen;         /* Currently active sub-generator index (0..62) */
-    uint8_t  pad;                 /* Alignment padding */
-    uint16_t tt_move;             /* Hash move searched in Stage 1 to deduplicate */
+    uint64_t generator_bitfield;
+    bitboard_t froms;
+    bitboard_t tos;
+    uint32_t current_from_sq;
+    uint8_t  current_flags;
+    uint8_t  stage;
+    uint8_t  current_gen;
+    uint8_t  pad;
+    uint16_t tt_move;
 } move_picker_t;
 
-/* Inline Color-Specialized Stage Initializers */
 static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
@@ -138,7 +140,40 @@ static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, bo
     picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
 }
 
-/* Color-Agnostic Stage Initializers */
+static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+    if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_white(brd);
+    picker->stage = 3;
+    picker->froms = 0ULL;
+    picker->tos = 0ULL;
+    picker->current_from_sq = SQ_NONE;
+    picker->current_flags = FLAG_NORMAL;
+    picker->current_gen = 0;
+    picker->tt_move = tt_move;
+    uint64_t mask = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
+    if (!(brd->pawns_white & PAWN_START_RANK_white)) {
+        mask &= ~DOUBLE_PAWN_PUSH_MASK;
+    }
+    picker->generator_bitfield = mask;
+}
+
+static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+    if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_black(brd);
+    picker->stage = 3;
+    picker->froms = 0ULL;
+    picker->tos = 0ULL;
+    picker->current_from_sq = SQ_NONE;
+    picker->current_flags = FLAG_NORMAL;
+    picker->current_gen = 0;
+    picker->tt_move = tt_move;
+    uint64_t mask = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
+    if (!(brd->pawns_black & PAWN_START_RANK_black)) {
+        mask &= ~DOUBLE_PAWN_PUSH_MASK;
+    }
+    picker->generator_bitfield = mask;
+}
+
 static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
@@ -164,10 +199,13 @@ static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t*
     picker->current_flags = FLAG_NORMAL;
     picker->current_gen = 0;
     picker->tt_move = tt_move;
-    picker->generator_bitfield = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
+    uint64_t mask = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
+    if (!(brd->pawns_white & PAWN_START_RANK_white) && !(brd->pawns_black & PAWN_START_RANK_black)) {
+        mask &= ~DOUBLE_PAWN_PUSH_MASK;
+    }
+    picker->generator_bitfield = mask;
 }
 
-/* External Color-Specialized Driver Prototypes */
 uint16_t octopssp_get_next_move_white(move_picker_t* picker, const board_t* brd, state_info_t* st);
 uint16_t octopssp_get_next_move_black(move_picker_t* picker, const board_t* brd, state_info_t* st);
 

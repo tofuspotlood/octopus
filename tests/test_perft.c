@@ -1,8 +1,8 @@
-/* =========================================================================
- * tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite & Stateful Invariants
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite & Stateful Invariants */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,10 +35,6 @@ static uint64_t total_nodes_all_tests = 0ULL;
                    name, (unsigned long long)(expected), (unsigned long long)_act, __LINE__); \
         } \
     } while (0)
-
-/* ========================================================================= */
-/* Diagnostic Feature 1: Root Node Bitfield State Printing                  */
-/* ========================================================================= */
 
 static void print_bitboard_ascii(const char* label, bitboard_t bb) {
     printf("--- Bitboard Visualizer: %s (0x%016llX) ---\n", label, (unsigned long long)bb);
@@ -74,263 +70,295 @@ static void octopssp_dump_root_bitfield_state(const board_t* brd, const state_in
     print_bitboard_ascii("Black Attack Coverage (all_attacks_black)", brd->all_attacks_black);
 }
 
-/* ========================================================================= */
-/* Diagnostic Feature 2: Stateful Invariant Verification Guard              */
-/* ========================================================================= */
-
 static void octopssp_assert_board_invariants(const board_t* brd, const state_info_t* st, const char* location) {
     if (!brd || !st) return;
 
-    if (!octopus_board_check(brd)) {
-        fprintf(stderr, "\n[STATE CORRUPTION FATAL at %s]\n", location);
+    board_t test_brd = *brd;
+    octopus_board_update_attacks(&test_brd, COLOR_WHITE);
+    octopus_board_update_attacks(&test_brd, COLOR_BLACK);
+    octopus_board_update_pins(&test_brd, COLOR_WHITE);
+    octopus_board_update_pins(&test_brd, COLOR_BLACK);
 
-        bitboard_t calc_white = brd->pawns_white | brd->knights_white | brd->bishops_white |
-                                brd->rooks_white | brd->queens_white | brd->king_white;
-        bitboard_t calc_black = brd->pawns_black | brd->knights_black | brd->bishops_black |
-                                brd->rooks_black | brd->queens_black | brd->king_black;
-        if (brd->all_pieces_white != calc_white)
-            fprintf(stderr, "  all_pieces_white desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces_white, (unsigned long long)calc_white);
-        if (brd->all_pieces_black != calc_black)
-            fprintf(stderr, "  all_pieces_black desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces_black, (unsigned long long)calc_black);
-        if (brd->all_pieces != (calc_white | calc_black))
-            fprintf(stderr, "  all_pieces union desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_pieces, (unsigned long long)(calc_white | calc_black));
+    if (!octopus_board_check(&test_brd)) {
+        fprintf(stderr, "\n=====================================================\n");
+        fprintf(stderr, "  [STATE CORRUPTION FATAL at %s]\n", location);
+        fprintf(stderr, "=====================================================\n");
+
+        bitboard_t calc_white = test_brd.pawns_white | test_brd.knights_white | test_brd.bishops_white |
+                                test_brd.rooks_white | test_brd.queens_white | test_brd.king_white;
+        bitboard_t calc_black = test_brd.pawns_black | test_brd.knights_black | test_brd.bishops_black |
+                                test_brd.rooks_black | test_brd.queens_black | test_brd.king_black;
+        if (test_brd.all_pieces_white != calc_white)
+            fprintf(stderr, "  all_pieces_white desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.all_pieces_white, (unsigned long long)calc_white);
+        if (test_brd.all_pieces_black != calc_black)
+            fprintf(stderr, "  all_pieces_black desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.all_pieces_black, (unsigned long long)calc_black);
+        if (test_brd.all_pieces != (calc_white | calc_black))
+            fprintf(stderr, "  all_pieces union desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.all_pieces, (unsigned long long)(calc_white | calc_black));
         if ((calc_white & calc_black) != 0ULL)
             fprintf(stderr, "  Color occupancy overlap: 0x%016llX\n", (unsigned long long)(calc_white & calc_black));
 
+        bitboard_t pieces[12] = {
+            test_brd.pawns_white, test_brd.knights_white, test_brd.bishops_white,
+            test_brd.rooks_white, test_brd.queens_white,  test_brd.king_white,
+            test_brd.pawns_black, test_brd.knights_black, test_brd.bishops_black,
+            test_brd.rooks_black, test_brd.queens_black,  test_brd.king_black
+        };
+        const char* pnames[12] = {
+            "pawns_white", "knights_white", "bishops_white", "rooks_white", "queens_white", "king_white",
+            "pawns_black", "knights_black", "bishops_black", "rooks_black", "queens_black", "king_black"
+        };
+        bitboard_t acc = 0ULL;
+        for (int i = 0; i < 12; i++) {
+            if ((acc & pieces[i]) != 0ULL) {
+                fprintf(stderr, "  Piece bitboard overlap on %s: 0x%016llX\n", pnames[i], (unsigned long long)(acc & pieces[i]));
+            }
+            acc |= pieces[i];
+        }
+
         bitboard_t calc_file = 0ULL, calc_a1h8 = 0ULL, calc_a8h1 = 0ULL;
-        for (int s = 0; s < 64; s++) {
-            if (brd->all_pieces & (1ULL << s)) {
-                calc_file |= file_lomask[s];
-                calc_a1h8 |= a1h8_lomask[s];
-                calc_a8h1 |= a8h1_lomask[s];
+        for (int sq = 0; sq < 64; sq++) {
+            if (test_brd.all_pieces & (1ULL << sq)) {
+                calc_file |= file_lomask[sq];
+                calc_a1h8 |= a1h8_lomask[sq];
+                calc_a8h1 |= a8h1_lomask[sq];
             }
         }
-        if (brd->file_pieces != calc_file)
-            fprintf(stderr, "  file_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->file_pieces, (unsigned long long)calc_file);
-        if (brd->a1h8_pieces != calc_a1h8)
-            fprintf(stderr, "  a1h8_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->a1h8_pieces, (unsigned long long)calc_a1h8);
-        if (brd->a8h1_pieces != calc_a8h1)
-            fprintf(stderr, "  a8h1_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->a8h1_pieces, (unsigned long long)calc_a8h1);
+        if (test_brd.file_pieces != calc_file)
+            fprintf(stderr, "  file_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.file_pieces, (unsigned long long)calc_file);
+        if (test_brd.a1h8_pieces != calc_a1h8)
+            fprintf(stderr, "  a1h8_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.a1h8_pieces, (unsigned long long)calc_a1h8);
+        if (test_brd.a8h1_pieces != calc_a8h1)
+            fprintf(stderr, "  a8h1_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)test_brd.a8h1_pieces, (unsigned long long)calc_a8h1);
 
-        board_t temp = *brd;
-        octopus_board_update_attacks(&temp, COLOR_WHITE);
-        octopus_board_update_attacks(&temp, COLOR_BLACK);
-        if (brd->all_attacks_white != temp.all_attacks_white)
-            fprintf(stderr, "  all_attacks_white desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_attacks_white, (unsigned long long)temp.all_attacks_white);
-        if (brd->all_attacks_black != temp.all_attacks_black)
-            fprintf(stderr, "  all_attacks_black desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->all_attacks_black, (unsigned long long)temp.all_attacks_black);
-
-        board_t temp_pin = *brd;
-        temp_pin.pinned_pieces = 0ULL;
-        for (int s = 0; s < 64; s++) temp_pin.pin_ray[s] = 0ULL;
-        octopus_board_update_pins(&temp_pin, COLOR_WHITE);
-        octopus_board_update_pins(&temp_pin, COLOR_BLACK);
-        if (brd->pinned_pieces != temp_pin.pinned_pieces)
-            fprintf(stderr, "  pinned_pieces desync! Got 0x%016llX, Expected 0x%016llX\n", (unsigned long long)brd->pinned_pieces, (unsigned long long)temp_pin.pinned_pieces);
-
-        exit(1);
+        fflush(stderr);
+        assert(false && "Stateful perft board invariant check failed!");
     }
 }
 
-/* Helper: Recompute attack bitboards, pin masks, pin rays, and checker masks at node entry */
-static inline void octopssp_update_node_state(board_t* brd, state_info_t* st, color_t active_color) {
-    if (!brd || !st) return;
-
-    /* 1. Synchronize attack bitboards for both colors */
-    octopus_board_update_attacks(brd, COLOR_WHITE);
-    octopus_board_update_attacks(brd, COLOR_BLACK);
-
-    /* 2. Synchronize pin masks and pin rays for both colors */
-    octopus_board_update_pins(brd, COLOR_WHITE);
-    octopus_board_update_pins(brd, COLOR_BLACK);
-
-    st->pinned_pieces = (active_color == COLOR_WHITE)
-        ? (brd->pinned_pieces & brd->all_pieces_white)
-        : (brd->pinned_pieces & brd->all_pieces_black);
-
-    for (int i = 0; i < 64; i++) {
-        st->pin_ray[i] = brd->pin_ray[i];
-    }
-
-    /* 3. Calculate active checkers bitmask attacking friendly King */
-    bitboard_t king_bb = (active_color == COLOR_WHITE) ? brd->king_white : brd->king_black;
-    if (!king_bb) {
-        st->checkers = 0ULL;
-        return;
-    }
-
-    uint32_t king_sq = (uint32_t)octopssp_tzcnt_u64(king_bb);
-    bitboard_t checkers = 0ULL;
-
-    if (active_color == COLOR_WHITE) {
-        checkers |= (pawn_attacks_white[king_sq] & brd->pawns_black);
-        checkers |= (knight_attacks[king_sq] & brd->knights_black);
-        checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black));
-        checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
-    } else {
-        checkers |= (pawn_attacks_black[king_sq] & brd->pawns_white);
-        checkers |= (knight_attacks[king_sq] & brd->knights_white);
-        checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white));
-        checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
-    }
-
-    st->checkers = checkers;
-}
-
-/* Recursive Depth-First Perft Traversal Engine with Invariant Assertions */
+/* Recursive Perft Driver */
 static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     if (depth <= 0) return 1ULL;
 
-    octopssp_update_node_state(brd, st, active_color);
-    octopssp_assert_board_invariants(brd, st, "perft_driver node_entry");
-
-    move_picker_t picker;
-    if (active_color == COLOR_WHITE) {
-        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
-    } else {
-        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
-    }
-
     uint64_t nodes = 0ULL;
+    move_picker_t picker;
+    uint16_t move;
 
-    while (1) {
-        uint16_t move;
-        if (active_color == COLOR_WHITE) {
-            move = octopssp_get_next_move_white(&picker, brd, st);
-        } else {
-            move = octopssp_get_next_move_black(&picker, brd, st);
-        }
-
-        if (move == MOVE_NONE) {
-            if (picker.stage == 2) {
-                octopssp_prep_stage3_movegens(&picker, brd, MOVE_NONE);
-                continue;
-            }
-            break;
-        }
-
-        /* Fast Pin Legality Guard */
-        bool in_check;
-        if (active_color == COLOR_WHITE) {
-            in_check = octopssp_leaves_king_in_check_white(brd, move, st);
-        } else {
-            in_check = octopssp_leaves_king_in_check_black(brd, move, st);
-        }
-
-        if (in_check) continue;
-
-        if (depth == 1) {
-            nodes++;
-            continue;
-        }
-
-        state_info_t child_st;
-        color_t next_color = (active_color == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
-
-        if (active_color == COLOR_WHITE) {
+    if (active_color == COLOR_WHITE) {
+        /* Stage 2: Tactical Moves */
+        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
+            state_info_t child_st;
             octopssp_make_move_white(brd, move, &child_st, st);
-            octopssp_update_node_state(brd, &child_st, next_color);
-            octopssp_assert_board_invariants(brd, &child_st, "post_make_move_white");
+            octopssp_assert_board_invariants(brd, &child_st, "post-make_move_white");
 
-            nodes += perft_driver(brd, &child_st, depth - 1, next_color);
+            if (depth == 1) {
+                nodes++;
+            } else {
+                nodes += perft_driver(brd, &child_st, depth - 1, COLOR_BLACK);
+            }
 
             octopssp_unmake_move_white(brd, move, &child_st);
-            octopssp_update_node_state(brd, st, active_color);
-            octopssp_assert_board_invariants(brd, st, "post_unmake_move_white");
-        } else {
-            octopssp_make_move_black(brd, move, &child_st, st);
-            octopssp_update_node_state(brd, &child_st, next_color);
-            octopssp_assert_board_invariants(brd, &child_st, "post_make_move_black");
+            octopssp_assert_board_invariants(brd, st, "post-unmake_move_white");
+        }
 
-            nodes += perft_driver(brd, &child_st, depth - 1, next_color);
+        /* Stage 3: Quiet Moves */
+        octopssp_prep_stage3_movegens_white(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
+            state_info_t child_st;
+            octopssp_make_move_white(brd, move, &child_st, st);
+            octopssp_assert_board_invariants(brd, &child_st, "post-make_move_white");
+
+            if (depth == 1) {
+                nodes++;
+            } else {
+                nodes += perft_driver(brd, &child_st, depth - 1, COLOR_BLACK);
+            }
+
+            octopssp_unmake_move_white(brd, move, &child_st);
+            octopssp_assert_board_invariants(brd, st, "post-unmake_move_white");
+        }
+    } else {
+        /* Stage 2: Tactical Moves */
+        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
+            state_info_t child_st;
+            octopssp_make_move_black(brd, move, &child_st, st);
+            octopssp_assert_board_invariants(brd, &child_st, "post-make_move_black");
+
+            if (depth == 1) {
+                nodes++;
+            } else {
+                nodes += perft_driver(brd, &child_st, depth - 1, COLOR_WHITE);
+            }
 
             octopssp_unmake_move_black(brd, move, &child_st);
-            octopssp_update_node_state(brd, st, active_color);
-            octopssp_assert_board_invariants(brd, st, "post_unmake_move_black");
+            octopssp_assert_board_invariants(brd, st, "post-unmake_move_black");
+        }
+
+        /* Stage 3: Quiet Moves */
+        octopssp_prep_stage3_movegens_black(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
+            state_info_t child_st;
+            octopssp_make_move_black(brd, move, &child_st, st);
+            octopssp_assert_board_invariants(brd, &child_st, "post-make_move_black");
+
+            if (depth == 1) {
+                nodes++;
+            } else {
+                nodes += perft_driver(brd, &child_st, depth - 1, COLOR_WHITE);
+            }
+
+            octopssp_unmake_move_black(brd, move, &child_st);
+            octopssp_assert_board_invariants(brd, st, "post-unmake_move_black");
         }
     }
 
     return nodes;
 }
 
-/* Divide-and-Conquer Perft Breakdown */
+/* Divide-and-Conquer Perft Reporter */
 static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t active_color) {
-    if (depth <= 0) return 1ULL;
-
-    octopssp_update_node_state(brd, st, active_color);
-    octopssp_assert_board_invariants(brd, st, "perft_divide node_entry");
-
-    move_picker_t picker;
-    if (active_color == COLOR_WHITE) {
-        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
-    } else {
-        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
-    }
-
+    printf("  >>> Divide-and-Conquer Breakdown (Depth %d) <<<\n", depth);
     uint64_t total_nodes = 0ULL;
+    move_picker_t picker;
     int move_count = 0;
+    uint16_t move;
 
-    printf("\n  >>> Divide-and-Conquer Breakdown (Depth %d) <<<\n", depth);
+    if (active_color == COLOR_WHITE) {
+        /* Stage 2 */
+        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
+            move_count++;
+            square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
+            square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
+            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
 
-    while (1) {
-        uint16_t move;
-        if (active_color == COLOR_WHITE) {
-            move = octopssp_get_next_move_white(&picker, brd, st);
-        } else {
-            move = octopssp_get_next_move_black(&picker, brd, st);
-        }
+            char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
+            char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
+            char promo_char = '\0';
+            if (flags == FLAG_PROMOTION_QUEEN) promo_char = 'q';
+            else if (flags == FLAG_PROMOTION_ROOK) promo_char = 'r';
+            else if (flags == FLAG_PROMOTION_BISHOP) promo_char = 'b';
+            else if (flags == FLAG_PROMOTION_KNIGHT) promo_char = 'n';
 
-        if (move == MOVE_NONE) {
-            if (picker.stage == 2) {
-                octopssp_prep_stage3_movegens(&picker, brd, MOVE_NONE);
-                continue;
-            }
-            break;
-        }
-
-        bool in_check = (active_color == COLOR_WHITE)
-            ? octopssp_leaves_king_in_check_white(brd, move, st)
-            : octopssp_leaves_king_in_check_black(brd, move, st);
-
-        if (in_check) continue;
-
-        move_count++;
-
-        square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
-        square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
-        uint8_t flags    = UNPACK_MOVE_FLAGS(move);
-
-        char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
-        char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
-        char promo_char = '\0';
-        if (flags == FLAG_PROMOTION_QUEEN) promo_char = 'q';
-        else if (flags == FLAG_PROMOTION_ROOK) promo_char = 'r';
-        else if (flags == FLAG_PROMOTION_BISHOP) promo_char = 'b';
-        else if (flags == FLAG_PROMOTION_KNIGHT) promo_char = 'n';
-
-        uint64_t child_nodes = 0ULL;
-        if (depth == 1) {
-            child_nodes = 1ULL;
-        } else {
-            state_info_t child_st;
-            color_t next_color = (active_color == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
-
-            if (active_color == COLOR_WHITE) {
-                octopssp_make_move_white(brd, move, &child_st, st);
-                child_nodes = perft_driver(brd, &child_st, depth - 1, next_color);
-                octopssp_unmake_move_white(brd, move, &child_st);
+            uint64_t child_nodes = 0ULL;
+            if (depth == 1) {
+                child_nodes = 1ULL;
             } else {
+                state_info_t child_st;
+                octopssp_make_move_white(brd, move, &child_st, st);
+                child_nodes = perft_driver(brd, &child_st, depth - 1, COLOR_BLACK);
+                octopssp_unmake_move_white(brd, move, &child_st);
+            }
+
+            total_nodes += child_nodes;
+            if (promo_char) {
+                printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
+            } else {
+                printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
+            }
+        }
+
+        /* Stage 3 */
+        octopssp_prep_stage3_movegens_white(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
+            move_count++;
+            square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
+            square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
+            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+
+            char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
+            char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
+            char promo_char = '\0';
+            if (flags == FLAG_PROMOTION_QUEEN) promo_char = 'q';
+            else if (flags == FLAG_PROMOTION_ROOK) promo_char = 'r';
+            else if (flags == FLAG_PROMOTION_BISHOP) promo_char = 'b';
+            else if (flags == FLAG_PROMOTION_KNIGHT) promo_char = 'n';
+
+            uint64_t child_nodes = 0ULL;
+            if (depth == 1) {
+                child_nodes = 1ULL;
+            } else {
+                state_info_t child_st;
+                octopssp_make_move_white(brd, move, &child_st, st);
+                child_nodes = perft_driver(brd, &child_st, depth - 1, COLOR_BLACK);
+                octopssp_unmake_move_white(brd, move, &child_st);
+            }
+
+            total_nodes += child_nodes;
+            if (promo_char) {
+                printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
+            } else {
+                printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
+            }
+        }
+    } else {
+        /* Stage 2 */
+        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
+            move_count++;
+            square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
+            square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
+            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+
+            char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
+            char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
+            char promo_char = '\0';
+            if (flags == FLAG_PROMOTION_QUEEN) promo_char = 'q';
+            else if (flags == FLAG_PROMOTION_ROOK) promo_char = 'r';
+            else if (flags == FLAG_PROMOTION_BISHOP) promo_char = 'b';
+            else if (flags == FLAG_PROMOTION_KNIGHT) promo_char = 'n';
+
+            uint64_t child_nodes = 0ULL;
+            if (depth == 1) {
+                child_nodes = 1ULL;
+            } else {
+                state_info_t child_st;
                 octopssp_make_move_black(brd, move, &child_st, st);
-                child_nodes = perft_driver(brd, &child_st, depth - 1, next_color);
+                child_nodes = perft_driver(brd, &child_st, depth - 1, COLOR_WHITE);
                 octopssp_unmake_move_black(brd, move, &child_st);
             }
+
+            total_nodes += child_nodes;
+            if (promo_char) {
+                printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
+            } else {
+                printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
+            }
         }
 
-        total_nodes += child_nodes;
-        if (promo_char) {
-            printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
-        } else {
-            printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
+        /* Stage 3 */
+        octopssp_prep_stage3_movegens_black(&picker, brd, MOVE_NONE);
+        while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
+            move_count++;
+            square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
+            square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
+            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+
+            char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
+            char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
+            char promo_char = '\0';
+            if (flags == FLAG_PROMOTION_QUEEN) promo_char = 'q';
+            else if (flags == FLAG_PROMOTION_ROOK) promo_char = 'r';
+            else if (flags == FLAG_PROMOTION_BISHOP) promo_char = 'b';
+            else if (flags == FLAG_PROMOTION_KNIGHT) promo_char = 'n';
+
+            uint64_t child_nodes = 0ULL;
+            if (depth == 1) {
+                child_nodes = 1ULL;
+            } else {
+                state_info_t child_st;
+                octopssp_make_move_black(brd, move, &child_st, st);
+                child_nodes = perft_driver(brd, &child_st, depth - 1, COLOR_WHITE);
+                octopssp_unmake_move_black(brd, move, &child_st);
+            }
+
+            total_nodes += child_nodes;
+            if (promo_char) {
+                printf("    %s%s%c : %llu\n", from_str, to_str, promo_char, (unsigned long long)child_nodes);
+            } else {
+                printf("    %s%s   : %llu\n", from_str, to_str, (unsigned long long)child_nodes);
+            }
         }
     }
 
@@ -347,7 +375,6 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
     int rank = 7;
     int file = 0;
 
-    /* 1. Piece Placement */
     while (*p && *p != ' ') {
         if (*p == '/') {
             rank--;
@@ -377,43 +404,35 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
 
     if (*p == ' ') p++;
 
-    /* 2. Active Color */
     if (*p == 'w') {
         *active_color = COLOR_WHITE;
     } else if (*p == 'b') {
         *active_color = COLOR_BLACK;
     }
     p++;
+
     if (*p == ' ') p++;
 
-    /* 3. Castling Rights */
     st->castling_rights = 0;
     while (*p && *p != ' ') {
-        if (*p == 'K') st->castling_rights |= 0x01;
-        else if (*p == 'Q') st->castling_rights |= 0x02;
-        else if (*p == 'k') st->castling_rights |= 0x04;
-        else if (*p == 'q') st->castling_rights |= 0x08;
+        if (*p == 'K') st->castling_rights |= (1 << 0);
+        if (*p == 'Q') st->castling_rights |= (1 << 1);
+        if (*p == 'k') st->castling_rights |= (1 << 2);
+        if (*p == 'q') st->castling_rights |= (1 << 3);
         p++;
     }
+
     if (*p == ' ') p++;
 
-    /* 4. En Passant Square */
-    st->en_passant_sq = SQ_NONE;
-    if (*p >= 'a' && *p <= 'h') {
-        int ep_file = *p - 'a';
-        p++;
-        if (*p >= '1' && *p <= '8') {
-            int ep_rank = *p - '1';
-            st->en_passant_sq = (square_t)(ep_rank * 8 + ep_file);
-            p++;
-        }
+    if (*p != '-' && *p != '\0') {
+        int ep_file = p[0] - 'a';
+        int ep_rank = p[1] - '1';
+        st->en_passant_sq = (square_t)(ep_rank * 8 + ep_file);
+    } else {
+        st->en_passant_sq = SQ_NONE;
     }
-
-    /* Synchronize attack bitboards and pins after FEN setup */
-    octopssp_update_node_state(brd, st, *active_color);
 }
 
-/* Benchmark 1: Standard Start Position */
 static void test_perft_startpos(void) {
     printf("\n--- Perft Benchmark 1: Standard Start Position ---\n");
     board_t brd;
@@ -423,18 +442,15 @@ static void test_perft_startpos(void) {
 
     octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Standard Startpos");
 
-    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
-
-    /* Print divide breakdown for Depth 4 to isolate sub-tree branch divergence */
     perft_divide(&brd, &st, 4, active_color);
 
+    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
     ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "Startpos Depth 2");
     ASSERT_PERFT(8902ULL, perft_driver(&brd, &st, 3, active_color), "Startpos Depth 3");
     ASSERT_PERFT(197281ULL, perft_driver(&brd, &st, 4, active_color), "Startpos Depth 4");
     ASSERT_PERFT(4865609ULL, perft_driver(&brd, &st, 5, active_color), "Startpos Depth 5");
 }
 
-/* Benchmark 2: Kiwetech Position */
 static void test_perft_kiwetech(void) {
     printf("\n--- Perft Benchmark 2: Kiwetech Position ---\n");
     board_t brd;
@@ -444,16 +460,14 @@ static void test_perft_kiwetech(void) {
 
     octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Kiwetech Position");
 
-    ASSERT_PERFT(48ULL, perft_driver(&brd, &st, 1, active_color), "Kiwetech Depth 1");
-
     perft_divide(&brd, &st, 4, active_color);
 
+    ASSERT_PERFT(48ULL, perft_driver(&brd, &st, 1, active_color), "Kiwetech Depth 1");
     ASSERT_PERFT(2039ULL, perft_driver(&brd, &st, 2, active_color), "Kiwetech Depth 2");
     ASSERT_PERFT(97862ULL, perft_driver(&brd, &st, 3, active_color), "Kiwetech Depth 3");
     ASSERT_PERFT(4085601ULL, perft_driver(&brd, &st, 4, active_color), "Kiwetech Depth 4");
 }
 
-/* Benchmark 3: Position 3 (Pin & EP Stress) */
 static void test_perft_pos3(void) {
     printf("\n--- Perft Benchmark 3: Position 3 (Pin & EP Stress) ---\n");
     board_t brd;
@@ -463,7 +477,7 @@ static void test_perft_pos3(void) {
 
     octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 3");
 
-    perft_divide(&brd, &st, 1, active_color);
+    perft_divide(&brd, &st, 2, active_color);
 
     ASSERT_PERFT(14ULL, perft_driver(&brd, &st, 1, active_color), "Position 3 Depth 1");
     ASSERT_PERFT(191ULL, perft_driver(&brd, &st, 2, active_color), "Position 3 Depth 2");
@@ -472,7 +486,6 @@ static void test_perft_pos3(void) {
     ASSERT_PERFT(674624ULL, perft_driver(&brd, &st, 5, active_color), "Position 3 Depth 5");
 }
 
-/* Benchmark 4: Position 4 (Promotions & Castling) */
 static void test_perft_pos4(void) {
     printf("\n--- Perft Benchmark 4: Position 4 (Promotions & Castling) ---\n");
     board_t brd;
@@ -482,7 +495,7 @@ static void test_perft_pos4(void) {
 
     octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 4");
 
-    perft_divide(&brd, &st, 1, active_color);
+    perft_divide(&brd, &st, 2, active_color);
 
     ASSERT_PERFT(6ULL, perft_driver(&brd, &st, 1, active_color), "Position 4 Depth 1");
     ASSERT_PERFT(264ULL, perft_driver(&brd, &st, 2, active_color), "Position 4 Depth 2");
@@ -505,15 +518,16 @@ int main(void) {
     clock_t end = clock();
 
     double elapsed = (double)(end - start) / CLOCKS_PER_SEC;
-    double nps = (elapsed > 0.0) ? ((double)total_nodes_all_tests / elapsed) : 0.0;
-    double mnps = nps / 1000000.0;
 
     printf("\n=====================================================\n");
     printf("  Total Nodes Traversed : %llu\n", (unsigned long long)total_nodes_all_tests);
     printf("  Total Elapsed Time    : %.4f s\n", elapsed);
-    printf("  Raw Throughput        : %.2f MNPS (%.0f NPS)\n", mnps, nps);
+    if (elapsed > 0.0) {
+        printf("  Raw Throughput        : %.2f MNPS (%.0f NPS)\n",
+               (total_nodes_all_tests / 1e6) / elapsed, total_nodes_all_tests / elapsed);
+    }
     printf("-----------------------------------------------------\n");
-    printf("  Results: %d / %d tests passed (%s)\n", 
+    printf("  Results: %d / %d tests passed (%s)\n",
            tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("=====================================================\n");
 

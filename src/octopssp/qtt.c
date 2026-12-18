@@ -4,7 +4,12 @@
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
+#if __has_include("qtt-v2.h")
+#include "qtt-v2.h"
+#else
 #include "qtt.h"
+#endif
+
 #include <stdlib.h>
 #include <string.h>
 

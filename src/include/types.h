@@ -124,4 +124,3 @@ typedef struct board_s {
 #endif
 
 #endif /* OCTOPSSP_TYPES_H */
-

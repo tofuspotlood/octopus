@@ -3,14 +3,14 @@
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11) | Target: AMD Zen 5 (znver5)                    */
 /*                                                                           */
-/* Part 3 of 4 (v2 Fixed): Stage 2 Tactical Sub-Generators (Indices 25..40)            */
+/* Part 3 of 4 (v3 Fixed): Stage 2 Tactical Sub-Generators (Indices 22..37)   */
 /* Reference Contract: movegens_blueprint.md (Sections 2, 3, 4, 5)           */
-/* Coverage: Light MVV-LVA Captures (25..37), EP (32), Castling (38..39)    */
+/* Coverage: Light MVV-LVA Captures (22..34), EP (29), Castling (35..36), Promo Sac (37) */
 /* In-Scope State: picker (move_picker_t*), brd (board_t*), st (state_info_t*)*/
 /* Macro DSL Contract: Pure CONCAT(name, PLAYER_COLOR) via macro_utils.h     */
 /* ========================================================================= */
 
-        /* MVV-LVA Captures against Knights (Indices 25..30) */
+        /* MVV-LVA Captures against Knights (Indices 22..27) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_knights):
             if (picker->froms == 0ULL) {
@@ -83,7 +83,7 @@
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(knights);
             continue;
 
-        /* MVV-LVA Captures against Pawns & En Passant (Indices 31..37) */
+        /* MVV-LVA Captures against Pawns & En Passant (Indices 28..34) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_pawns):
             if (picker->froms == 0ULL) {
@@ -182,7 +182,7 @@
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(pawns);
             continue;
 
-        /* Castling (Indices 38..39) */
+        /* Castling & Promotion Sacrifices (Indices 35..37) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_mov_short_castle):
             if (picker->froms == 0ULL) {

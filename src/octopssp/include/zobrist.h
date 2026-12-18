@@ -5,6 +5,17 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/*
+  Seed:           0x3020F425214D85F4
+  Min Hamming:    17 bits
+  Max Col Bias:   20.0 bits (ideal: 396.0)
+  Col Variance:   7737.00
+  3-Cycle Cancel: NO (Clean)
+  4-Cycle Cancel: NO (Clean)
+  Fitness Score:  -763.00
+*/
+#define ZOBRIST_OPTIMAL_SEED 0x3020F425214D85F4
+
 #define ZOBRIST_TOTAL_KEYS 792
 
 typedef struct {

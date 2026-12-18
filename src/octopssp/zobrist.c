@@ -8,7 +8,7 @@ zobrist_keys_t zobrist;
 
 void octopssp_zobrist_init(void) {
     mt19937_64_t rng;
-    mt19937_64_seed(&rng, 10703714247ULL); /* Fixed seed for cross-platform reproducibility */
+    mt19937_64_seed(&rng, ZOBRIST_OPTIMAL_SEED); /* Fixed seed for cross-platform reproducibility */
 
     /* Typecast the struct instance directly to a flat array */
     uint64_t* flat_keys = (uint64_t*)&zobrist;
