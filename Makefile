@@ -15,7 +15,8 @@ LDFLAGS ?= -lm -lpthread
 # Directory layout
 SRC_DIR := src
 OCTOPSSP_DIR := src/octopssp
-TESTS_DIR := tests
+TESTS_DIR := src/tests
+TOOLS_DIR := src/tools
 BUILD_DIR := build
 BIN_DIR := bin
 
@@ -31,6 +32,9 @@ TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
 TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
+
+TOOLS_ZHUNT_SRC   := $(TOOLS_DIR)/zobrist_seed_hunter.c
+TOOLS_ZN6CHK_SRC  := $(TOOLS_DIR)/zobrist_n6_cycle.c
 
 # Object files
 LAYER2_OBJS   := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
@@ -48,6 +52,10 @@ TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
 TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 
+# Various post-build support tools
+TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
+TOOLS_ZN6CHK_OBJ  := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
+
 # Output Binaries
 TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
 TEST_CHESS_BIN    := $(BIN_DIR)/test_chess
@@ -61,13 +69,16 @@ TEST_PERFT_SRC := $(TESTS_DIR)/test_perft.c
 TEST_PERFT_OBJ := $(BUILD_DIR)/tests/test_perft.o
 TEST_PERFT_BIN := $(BIN_DIR)/test_perft
 
-.PHONY: all test test_layer2 test_layer3 test_layer4 clean dirs
+TOOLS_ZHUNT_BIN    := $(BIN_DIR)/zobrist_seed_hunter
+TOOLS_ZN6CHK_BIN   := $(BIN_DIR)/zobrist_n6_cycle
 
-all: dirs test_layer2 test_layer3 test_layer4
+.PHONY: all test test_layer2 test_layer3 test_layer4 tools clean dirs
+
+all: dirs test_layer2 test_layer3 test_layer4 tools
 
 # Build directories
 dirs:
-	@mkdir -p $(BUILD_DIR)/octopssp $(BUILD_DIR)/tests $(BIN_DIR)
+	@mkdir -p $(BUILD_DIR)/octopssp $(BUILD_DIR)/tests $(BUILD_DIR)/tools $(BIN_DIR)
 
 # Compile C source files
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
@@ -75,6 +86,10 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/tools/%.o: $(TOOLS_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -113,6 +128,15 @@ $(TEST_PERFT_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(TEST_PERFT_OBJ
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# Support tool binaries
+$(TOOLS_ZHUNT_BIN): $(TOOLS_ZHUNT_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(TOOLS_ZN6CHK_BIN): $(TOOLS_ZN6CHK_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Target: Build dependencies and run all unit tests in a clean sequence
 test: test_layer2 test_layer3 test_layer4
 	@echo "====================================================="
@@ -135,6 +159,9 @@ test_layer3: dirs $(TEST_TT_BIN)
 
 # Target: Build Layer 4 test binaries (compilation only)
 test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
+
+# Target: Build support tool binaries (compilation only)
+tools: dirs $(TOOLS_ZHUNT_BIN) $(TOOLS_ZN6CHK_BIN)
 
 # Target: Calculate source SHA-256 digests prior to cleaning build tree
 clean:
