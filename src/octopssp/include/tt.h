@@ -140,26 +140,14 @@ static inline void octopssp_tt_write_generic(tt_bucket_t *tt, uint64_t zobrist_k
 /* 1. Compile White Specialization */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#if __has_include("tt_impl.h")
-#include "tt_impl.h"
-#elif __has_include("octopssp/templates/tt_impl.h")
-#include "octopssp/templates/tt_impl.h"
-#else
-#include "../templates/tt_impl.h"
-#endif
+#include "tt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 /* 2. Compile Black Specialization */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#if __has_include("tt_impl.h")
-#include "tt_impl.h"
-#elif __has_include("octopssp/templates/tt_impl.h")
-#include "octopssp/templates/tt_impl.h"
-#else
-#include "../templates/tt_impl.h"
-#endif
+#include "tt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 

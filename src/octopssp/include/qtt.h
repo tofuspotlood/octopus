@@ -119,25 +119,13 @@ static inline void octopssp_qtt_write_generic(qtt_bucket_t *qtt, uint64_t zobris
 
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#if __has_include("qtt_impl.h")
-#include "qtt_impl.h"
-#elif __has_include("octopssp/templates/qtt_impl.h")
-#include "octopssp/templates/qtt_impl.h"
-#else
-#include "../templates/qtt_impl.h"
-#endif
+#include "qtt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#if __has_include("qtt_impl.h")
-#include "qtt_impl.h"
-#elif __has_include("octopssp/templates/qtt_impl.h")
-#include "octopssp/templates/qtt_impl.h"
-#else
-#include "../templates/qtt_impl.h"
-#endif
+#include "qtt_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 
