@@ -42,6 +42,14 @@
 #include "../bitboards.h"
 #endif
 
+#if __has_include("chess.h")
+#include "chess.h"
+#elif __has_include("octopssp/include/chess.h")
+#include "octopssp/include/chess.h"
+#else
+#include "../chess.h"
+#endif
+
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
 #if __has_include("attack_tmpl.h")
@@ -82,7 +90,10 @@
 #define GEN_MOV_PAWNS_DOUBLE_CONTESTED 53
 #define GEN_MOV_PAWNS_DOUBLE_HOSTILE   59
 
-#define DOUBLE_PAWN_PUSH_MASK ( (1ULL << GEN_MOV_PAWNS_DOUBLE_SAFE)      |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_NEUTRAL)   |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_CONTESTED) |                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_HOSTILE) )
+#define DOUBLE_PAWN_PUSH_MASK ( (1ULL << GEN_MOV_PAWNS_DOUBLE_SAFE)      | \
+                                (1ULL << GEN_MOV_PAWNS_DOUBLE_NEUTRAL)   | \
+                                (1ULL << GEN_MOV_PAWNS_DOUBLE_CONTESTED) | \
+                                (1ULL << GEN_MOV_PAWNS_DOUBLE_HOSTILE) )
 
 #define PACK_MOVE(from, to, flags)     ((uint16_t)(((uint16_t)(to) & 0x3F) | (((uint16_t)(from) & 0x3F) << 6) | (((uint16_t)(flags) & 0x0F) << 12)))
 
@@ -114,9 +125,17 @@ typedef struct {
     uint16_t tt_move;
 } move_picker_t;
 
+/* Monolithic Driver Entry Point Function Prototypes */
+uint16_t octopssp_get_next_move_white(move_picker_t* picker, const board_t* brd, state_info_t* st);
+uint16_t octopssp_get_next_move_black(move_picker_t* picker, const board_t* brd, state_info_t* st);
+
+/* Stage Preparation Helpers with Dual Attack & Pin Synchronizations */
+
 static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
+    octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_WHITE);
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -129,7 +148,9 @@ static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, bo
 
 static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_white(brd);
     octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -143,6 +164,8 @@ static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, bo
 static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
+    octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_WHITE);
     picker->stage = 3;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -159,7 +182,9 @@ static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, bo
 
 static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
+    octopssp_update_attack_bitboards_white(brd);
     octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 3;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -178,6 +203,8 @@ static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t*
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
     octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_WHITE);
+    octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -192,6 +219,8 @@ static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t*
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);
     octopssp_update_attack_bitboards_black(brd);
+    octopus_board_update_pins(brd, COLOR_WHITE);
+    octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 3;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -200,13 +229,10 @@ static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t*
     picker->current_gen = 0;
     picker->tt_move = tt_move;
     uint64_t mask = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
-    if (!(brd->pawns_white & PAWN_START_RANK_white) && !(brd->pawns_black & PAWN_START_RANK_black)) {
+    if (!(brd->pawns_white & PAWN_START_RANK_white)) {
         mask &= ~DOUBLE_PAWN_PUSH_MASK;
     }
     picker->generator_bitfield = mask;
 }
-
-uint16_t octopssp_get_next_move_white(move_picker_t* picker, const board_t* brd, state_info_t* st);
-uint16_t octopssp_get_next_move_black(move_picker_t* picker, const board_t* brd, state_info_t* st);
 
 #endif /* OCTOPSSP_MOVEGENS_H */

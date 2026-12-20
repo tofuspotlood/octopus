@@ -179,6 +179,7 @@ check_templates:
 # Target: Calculate source SHA-256 digests prior to cleaning build tree
 clean:
 	@echo "=== SHA-256 digest[:12] Checksum Audit ==="
-	@src/tools/sha256-tree.sh src/
+#	@src/tools/sha256-tree.sh src/
+	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort)
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."

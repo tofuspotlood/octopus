@@ -108,4 +108,8 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     }
+
+    /* 6. Attack Bitboard Synchronization for Restored Board State */
+    octopssp_update_attack_bitboards_white(brd);
+    octopssp_update_attack_bitboards_black(brd);
 }

@@ -50,7 +50,7 @@
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
                 bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
                 bitboard_t p2_raw = (p1_raw != 0ULL) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
-                picker->tos = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2_raw) & (brd->PLAYER(all_attacks) & ~brd->PLAYER(pawns_attacks));
+                picker->tos = octopssp_andn_u64(brd->OPPONENT(all_attacks), p2_raw) & brd->PLAYER(all_attacks);
             }
             continue;
 
@@ -294,7 +294,7 @@
                 bitboard_t from_bb = (1ULL << picker->current_from_sq);
                 bitboard_t p1_raw = PAWN_PUSH(from_bb) & ~brd->all_pieces;
                 bitboard_t p2_raw = (p1_raw != 0ULL) ? (PAWN_PUSH(p1_raw) & ~brd->all_pieces) : 0ULL;
-                picker->tos = (p2_raw & brd->OPPONENT(all_attacks)) & (brd->PLAYER(all_attacks) & ~brd->PLAYER(pawns_attacks));
+                picker->tos = (p2_raw & brd->OPPONENT(all_attacks)) & brd->PLAYER(all_attacks);
             }
             continue;
 
