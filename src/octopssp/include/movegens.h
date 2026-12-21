@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/octopssp/include/movegens.h - MovePicker & Sub-Generator Interface    */
+/* src/octopssp/include/movegens.h - Layer 4A: Move Generator Headers       */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11)                                                  */
 /* ========================================================================= */
@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #if __has_include("types.h")
 #include "types.h"
@@ -26,14 +27,6 @@
 #include "../state_info.h"
 #endif
 
-#if __has_include("macro_utils.h")
-#include "macro_utils.h"
-#elif __has_include("octopssp/macro_utils.h")
-#include "octopssp/macro_utils.h"
-#else
-#include "../macro_utils.h"
-#endif
-
 #if __has_include("bitboards.h")
 #include "bitboards.h"
 #elif __has_include("octopssp/include/bitboards.h")
@@ -48,6 +41,14 @@
 #include "octopssp/include/chess.h"
 #else
 #include "../chess.h"
+#endif
+
+#if __has_include("macro_utils.h")
+#include "macro_utils.h"
+#elif __has_include("octopssp/macro_utils.h")
+#include "octopssp/macro_utils.h"
+#else
+#include "../macro_utils.h"
 #endif
 
 #define PLAYER_COLOR white
@@ -114,23 +115,21 @@ enum {
 };
 
 typedef struct {
-    uint64_t generator_bitfield;
-    bitboard_t froms;
-    bitboard_t tos;
-    uint32_t current_from_sq;
-    uint8_t  current_flags;
-    uint8_t  stage;
-    uint8_t  current_gen;
-    uint8_t  pad;
-    uint16_t tt_move;
+    uint8_t  stage;              /* Current Search Stage (1=TT, 2=Tactical, 3=Quiet) */
+    uint8_t  current_gen;        /* Currently executing sub-generator index (0..63) */
+    uint8_t  current_flags;      /* Active move flags (FLAG_NORMAL, FLAG_PROMOTION_*, etc.) */
+    square_t current_from_sq;    /* Origin square cursor for active sub-generator */
+    uint16_t tt_move;            /* Stage 1 Hash move candidate for deduplication */
+    bitboard_t tos;              /* Destination target square bitfield cursor */
+    bitboard_t froms;            /* Origin piece bitfield cursor */
+    uint64_t generator_bitfield; /* 64-bit mask tracking active sub-generators */
 } move_picker_t;
 
-/* Monolithic Driver Entry Point Function Prototypes */
+/* Perspective-Split Move Dispatch Driver Declarations */
 uint16_t octopssp_get_next_move_white(move_picker_t* picker, const board_t* brd, state_info_t* st);
 uint16_t octopssp_get_next_move_black(move_picker_t* picker, const board_t* brd, state_info_t* st);
 
-/* Stage Preparation Helpers with Dual Attack & Pin Synchronizations */
-
+/* Stage Preparation Inline Routines */
 static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
     if (!picker || !brd) return;
     octopssp_update_attack_bitboards_white(brd);

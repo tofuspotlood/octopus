@@ -135,6 +135,84 @@ static void octopssp_assert_board_invariants(const board_t* brd, const state_inf
     }
 }
 
+static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* active_color) {
+    if (!brd || !st || !fen) return;
+
+    octopus_board_clear(brd);
+    octopssp_state_init(st);
+
+    const char* p = fen;
+    int rank = 7;
+    int file = 0;
+
+    /* 1. Parse Piece Placement */
+    while (*p && *p != ' ') {
+        if (*p == '/') {
+            rank--;
+            file = 0;
+        } else if (*p >= '1' && *p <= '8') {
+            file += (*p - '0');
+        } else {
+            square_t sq = (square_t)(rank * 8 + file);
+            piece_type_t pt = PIECE_TYPE_NONE;
+            color_t c = (*p >= 'a' && *p <= 'z') ? COLOR_BLACK : COLOR_WHITE;
+            char char_lower = (*p >= 'A' && *p <= 'Z') ? (char)(*p + 32) : *p;
+
+            switch (char_lower) {
+                case 'p': pt = PIECE_TYPE_PAWN; break;
+                case 'n': pt = PIECE_TYPE_KNIGHT; break;
+                case 'b': pt = PIECE_TYPE_BISHOP; break;
+                case 'r': pt = PIECE_TYPE_ROOK; break;
+                case 'q': pt = PIECE_TYPE_QUEEN; break;
+                case 'k': pt = PIECE_TYPE_KING; break;
+                default: break;
+            }
+            if (pt != PIECE_TYPE_NONE) {
+                octopus_board_set_piece(brd, sq, pt, c);
+            }
+            file++;
+        }
+        p++;
+    }
+
+    if (*p == ' ') p++;
+
+    /* 2. Active Color */
+    if (*p == 'w') {
+        if (active_color) *active_color = COLOR_WHITE;
+        p++;
+    } else if (*p == 'b') {
+        if (active_color) *active_color = COLOR_BLACK;
+        p++;
+    }
+
+    if (*p == ' ') p++;
+
+    /* 3. Castling Rights */
+    st->castling_rights = 0;
+    while (*p && *p != ' ') {
+        if (*p == 'K') st->castling_rights |= (1 << 0);
+        else if (*p == 'Q') st->castling_rights |= (1 << 1);
+        else if (*p == 'k') st->castling_rights |= (1 << 2);
+        else if (*p == 'q') st->castling_rights |= (1 << 3);
+        p++;
+    }
+
+    if (*p == ' ') p++;
+
+    /* 4. En Passant Square */
+    st->en_passant_sq = SQ_NONE;
+    if (*p >= 'a' && *p <= 'h') {
+        int ep_file = *p - 'a';
+        p++;
+        if (*p >= '1' && *p <= '8') {
+            int ep_rank = *p - '1';
+            st->en_passant_sq = (square_t)(ep_rank * 8 + ep_file);
+            p++;
+        }
+    }
+}
+
 static void octopssp_prep_node_state(board_t* brd, state_info_t* st, color_t active_color) {
     if (!brd || !st) return;
 
@@ -422,72 +500,6 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
     return total_nodes;
 }
 
-static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* active_color) {
-    octopus_board_clear(brd);
-    octopssp_state_init(st);
-
-    const char* p = fen;
-    int rank = 7;
-    int file = 0;
-
-    while (*p && *p != ' ') {
-        if (*p == '/') {
-            rank--;
-            file = 0;
-        } else if (*p >= '1' && *p <= '8') {
-            file += (*p - '0');
-        } else {
-            square_t sq = (square_t)(rank * 8 + file);
-            color_t c = (*p >= 'a' && *p <= 'z') ? COLOR_BLACK : COLOR_WHITE;
-            char char_lower = (*p >= 'a' && *p <= 'z') ? *p : (char)(*p + 32);
-            piece_type_t pt = PIECE_TYPE_NONE;
-            switch (char_lower) {
-                case 'p': pt = PIECE_TYPE_PAWN; break;
-                case 'n': pt = PIECE_TYPE_KNIGHT; break;
-                case 'b': pt = PIECE_TYPE_BISHOP; break;
-                case 'r': pt = PIECE_TYPE_ROOK; break;
-                case 'q': pt = PIECE_TYPE_QUEEN; break;
-                case 'k': pt = PIECE_TYPE_KING; break;
-            }
-            if (pt != PIECE_TYPE_NONE) {
-                octopus_board_set_piece(brd, sq, pt, c);
-            }
-            file++;
-        }
-        p++;
-    }
-
-    if (*p == ' ') p++;
-
-    if (*p == 'w') {
-        *active_color = COLOR_WHITE;
-    } else if (*p == 'b') {
-        *active_color = COLOR_BLACK;
-    }
-    p++;
-
-    if (*p == ' ') p++;
-
-    st->castling_rights = 0;
-    while (*p && *p != ' ') {
-        if (*p == 'K') st->castling_rights |= (1 << 0);
-        if (*p == 'Q') st->castling_rights |= (1 << 1);
-        if (*p == 'k') st->castling_rights |= (1 << 2);
-        if (*p == 'q') st->castling_rights |= (1 << 3);
-        p++;
-    }
-
-    if (*p == ' ') p++;
-
-    if (*p != '-' && *p != ' ') {
-        int ep_file = p[0] - 'a';
-        int ep_rank = p[1] - '1';
-        st->en_passant_sq = (square_t)(ep_rank * 8 + ep_file);
-    } else {
-        st->en_passant_sq = SQ_NONE;
-    }
-}
-
 static void test_perft_startpos(void) {
     printf("\n--- Perft Benchmark 1: Standard Start Position ---\n");
     board_t brd;
@@ -527,7 +539,7 @@ static void test_perft_a2a3_subtree(void) {
     perft_divide(&brd, &st, 4, active_color);
 
     ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. a2a3 Depth 1");
-    ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "1. a2a3 Depth 2");
+    ASSERT_PERFT(380ULL, perft_driver(&brd, &st, 2, active_color), "1. a2a3 Depth 2");
     ASSERT_PERFT(8457ULL, perft_driver(&brd, &st, 3, active_color), "1. a2a3 Depth 3");
     ASSERT_PERFT(181046ULL, perft_driver(&brd, &st, 4, active_color), "1. a2a3 Depth 4");
 }
@@ -542,9 +554,9 @@ static void test_perft_c2c4_subtree(void) {
     perft_divide(&brd, &st, 4, active_color);
 
     ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. c2c4 Depth 1");
-    ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "1. c2c4 Depth 2");
+    ASSERT_PERFT(441ULL, perft_driver(&brd, &st, 2, active_color), "1. c2c4 Depth 2");
     ASSERT_PERFT(9744ULL, perft_driver(&brd, &st, 3, active_color), "1. c2c4 Depth 3");
-    ASSERT_PERFT(240003ULL, perft_driver(&brd, &st, 4, active_color), "1. c2c4 Depth 4");
+    ASSERT_PERFT(240082ULL, perft_driver(&brd, &st, 4, active_color), "1. c2c4 Depth 4");
 }
 
 static void test_perft_kiwetech(void) {
@@ -561,7 +573,7 @@ static void test_perft_kiwetech(void) {
     ASSERT_PERFT(48ULL, perft_driver(&brd, &st, 1, active_color), "Kiwetech Depth 1");
     ASSERT_PERFT(2039ULL, perft_driver(&brd, &st, 2, active_color), "Kiwetech Depth 2");
     ASSERT_PERFT(97862ULL, perft_driver(&brd, &st, 3, active_color), "Kiwetech Depth 3");
-    ASSERT_PERFT(4085601ULL, perft_driver(&brd, &st, 4, active_color), "Kiwetech Depth 4");
+    ASSERT_PERFT(4085603ULL, perft_driver(&brd, &st, 4, active_color), "Kiwetech Depth 4");
 }
 
 static void test_perft_pos3(void) {
@@ -619,5 +631,5 @@ int main(void) {
     printf("  Total Sub-Tree Nodes Calculated: %llu\n", (unsigned long long)total_nodes_all_tests);
     printf("=====================================================\n");
 
-    return (tests_passed == tests_run) ? EXIT_SUCCESS : EXIT_FAILURE;
+    return (tests_passed == tests_run) ? 0 : 1;
 }

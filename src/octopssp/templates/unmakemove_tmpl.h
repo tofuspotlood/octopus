@@ -109,7 +109,14 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     }
 
-    /* 6. Attack Bitboard Synchronization for Restored Board State */
+    /* 6. Attack Bitboard & Pin Synchronization for Restored Board State */
     octopssp_update_attack_bitboards_white(brd);
     octopssp_update_attack_bitboards_black(brd);
+
+    if (st) {
+        brd->pinned_pieces = st->pinned_pieces;
+        for (int s = 0; s < 64; s++) {
+            brd->pin_ray[s] = st->pin_ray[s];
+        }
+    }
 }
