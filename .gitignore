@@ -1,4 +1,5 @@
 .aider*
 bin/*
-builds/*
+build/*
 data/*
+build-*.txt
