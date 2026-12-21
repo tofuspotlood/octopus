@@ -87,7 +87,7 @@
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_queens):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns);
+                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -160,7 +160,7 @@
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_rooks):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns);
+                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
@@ -233,7 +233,7 @@
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_bishops):
             if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns);
+                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
                 if (picker->froms == 0ULL) continue;
             }
             picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);

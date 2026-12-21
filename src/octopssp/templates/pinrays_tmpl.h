@@ -1,17 +1,30 @@
-/* =========================================================================
- * src/octopssp/pinrays_tmpl.h - Perspective-Split Macro DSL Template
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- *
- * Included twice by bitboards.c:
- *   1. PLAYER_COLOR=white, OPPONENT_COLOR=black
- *   2. PLAYER_COLOR=black, OPPONENT_COLOR=white
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/templates/pinrays_tmpl.h - Perspective-Split Macro DSL Template */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/*                                                                           */
+/* Included twice by bitboards.c:                                            */
+/*   1. PLAYER_COLOR=white, OPPONENT_COLOR=black                             */
+/*   2. PLAYER_COLOR=black, OPPONENT_COLOR=white                             */
+/* ========================================================================= */
 
 void PLAYER(octopssp_init_pin_rays)(board_t* brd) {
-    brd->pinned_pieces = 0ULL;
+    if (!brd) return;
 
-    square_t king_sq = (square_t)octopssp_tzcnt_u64(brd->PLAYER(king));
+    bitboard_t own_pieces = brd->PLAYER(all_pieces);
+
+    /* Clear pinned_pieces mask and pin_rays strictly for active player's pieces */
+    brd->pinned_pieces &= ~own_pieces;
+
+    for (int sq = 0; sq < 64; sq++) {
+        if (own_pieces & (1ULL << sq)) {
+            brd->pin_ray[sq] = 0ULL;
+        }
+    }
+
+    bitboard_t king_bb = brd->PLAYER(king);
+    if (king_bb == 0ULL) return;
+    square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
 
     /* 1. Orthogonal Pinners (Rooks & Queens) */
     bitboard_t orth_pinners = brd->OPPONENT(rooks) | brd->OPPONENT(queens);
@@ -22,7 +35,7 @@ void PLAYER(octopssp_init_pin_rays)(board_t* brd) {
         bitboard_t ray = ray_between[king_sq][pinner_sq];
         if (ray != 0ULL && (king_sq / 8 == pinner_sq / 8 || king_sq % 8 == pinner_sq % 8)) {
             bitboard_t in_between = ray & brd->all_pieces;
-            if (octopssp_popcnt_u64(in_between) == 1) {
+            if (octopssp_popcnt_u64(in_between) == 1 && (in_between & own_pieces)) {
                 brd->pinned_pieces |= in_between;
                 square_t pinned_sq = (square_t)octopssp_tzcnt_u64(in_between);
                 brd->pin_ray[pinned_sq] = ray | (1ULL << pinner_sq);
@@ -42,7 +55,7 @@ void PLAYER(octopssp_init_pin_rays)(board_t* brd) {
 
         if (ray != 0ULL && abs(r_diff) == abs(f_diff)) {
             bitboard_t in_between = ray & brd->all_pieces;
-            if (octopssp_popcnt_u64(in_between) == 1) {
+            if (octopssp_popcnt_u64(in_between) == 1 && (in_between & own_pieces)) {
                 brd->pinned_pieces |= in_between;
                 square_t pinned_sq = (square_t)octopssp_tzcnt_u64(in_between);
                 brd->pin_ray[pinned_sq] = ray | (1ULL << pinner_sq);
@@ -50,4 +63,3 @@ void PLAYER(octopssp_init_pin_rays)(board_t* brd) {
         }
     }
 }
-

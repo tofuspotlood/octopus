@@ -111,7 +111,7 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
 
     /* Check for opponent pawn attacks against current_king_sq */
     bitboard_t opp_pawns = brd->OPPONENT(pawns) & spec_opp_all;
-    if (OPPONENT(pawn_attacks)[current_king_sq] & opp_pawns) return true;
+    if (PLAYER(pawn_attacks)[current_king_sq] & opp_pawns) return true;
 
     /* Check for opponent knight attacks */
     bitboard_t opp_knights = brd->OPPONENT(knights) & spec_opp_all;
@@ -121,17 +121,24 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     bitboard_t opp_king = brd->OPPONENT(king) & spec_opp_all;
     if (king_attacks[current_king_sq] & opp_king) return true;
 
+    bitboard_t to_bb = (1ULL << to_sq);
+    bool is_capture = (to_bb & brd->OPPONENT(all_pieces)) != 0ULL;
+
     /* Check for opponent slider attacks (Bishops, Rooks, Queens) */
     bitboard_t opp_bishops_queens = (brd->OPPONENT(bishops) | brd->OPPONENT(queens)) & spec_opp_all;
     if (opp_bishops_queens) {
         board_t temp_brd = *brd;
         temp_brd.all_pieces = spec_all;
-        temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
-        temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
         if (flags == FLAG_EN_PASSANT) {
             square_t ep_cap = PLAYER(EP_CAP_SQ)(to_sq);
-            temp_brd.a1h8_pieces ^= a1h8_lomask[ep_cap];
-            temp_brd.a8h1_pieces ^= a8h1_lomask[ep_cap];
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq] ^ a1h8_lomask[ep_cap];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq] ^ a8h1_lomask[ep_cap];
+        } else if (is_capture) {
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq];
+        } else {
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
         }
         if (bishop_attacks(current_king_sq, &temp_brd) & opp_bishops_queens) return true;
     }
@@ -140,10 +147,13 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     if (opp_rooks_queens) {
         board_t temp_brd = *brd;
         temp_brd.all_pieces = spec_all;
-        temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         if (flags == FLAG_EN_PASSANT) {
             square_t ep_cap = PLAYER(EP_CAP_SQ)(to_sq);
-            temp_brd.file_pieces ^= file_lomask[ep_cap];
+            temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq] ^ file_lomask[ep_cap];
+        } else if (is_capture) {
+            temp_brd.file_pieces ^= file_lomask[from_sq];
+        } else {
+            temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         }
         if (rook_attacks(current_king_sq, &temp_brd) & opp_rooks_queens) return true;
     }
@@ -218,7 +228,7 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
 
     /* Check for opponent pawn attacks against current_king_sq */
     bitboard_t opp_pawns = brd->OPPONENT(pawns) & spec_opp_all;
-    if (OPPONENT(pawn_attacks)[current_king_sq] & opp_pawns) return true;
+    if (PLAYER(pawn_attacks)[current_king_sq] & opp_pawns) return true;
 
     /* Check for opponent knight attacks */
     bitboard_t opp_knights = brd->OPPONENT(knights) & spec_opp_all;
@@ -228,17 +238,24 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     bitboard_t opp_king = brd->OPPONENT(king) & spec_opp_all;
     if (king_attacks[current_king_sq] & opp_king) return true;
 
+    bitboard_t to_bb = (1ULL << to_sq);
+    bool is_capture = (to_bb & brd->OPPONENT(all_pieces)) != 0ULL;
+
     /* Check for opponent slider attacks (Bishops, Rooks, Queens) */
     bitboard_t opp_bishops_queens = (brd->OPPONENT(bishops) | brd->OPPONENT(queens)) & spec_opp_all;
     if (opp_bishops_queens) {
         board_t temp_brd = *brd;
         temp_brd.all_pieces = spec_all;
-        temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
-        temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
         if (flags == FLAG_EN_PASSANT) {
             square_t ep_cap = PLAYER(EP_CAP_SQ)(to_sq);
-            temp_brd.a1h8_pieces ^= a1h8_lomask[ep_cap];
-            temp_brd.a8h1_pieces ^= a8h1_lomask[ep_cap];
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq] ^ a1h8_lomask[ep_cap];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq] ^ a8h1_lomask[ep_cap];
+        } else if (is_capture) {
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq];
+        } else {
+            temp_brd.a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
+            temp_brd.a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
         }
         if (bishop_attacks(current_king_sq, &temp_brd) & opp_bishops_queens) return true;
     }
@@ -247,10 +264,13 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     if (opp_rooks_queens) {
         board_t temp_brd = *brd;
         temp_brd.all_pieces = spec_all;
-        temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         if (flags == FLAG_EN_PASSANT) {
             square_t ep_cap = PLAYER(EP_CAP_SQ)(to_sq);
-            temp_brd.file_pieces ^= file_lomask[ep_cap];
+            temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq] ^ file_lomask[ep_cap];
+        } else if (is_capture) {
+            temp_brd.file_pieces ^= file_lomask[from_sq];
+        } else {
+            temp_brd.file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         }
         if (rook_attacks(current_king_sq, &temp_brd) & opp_rooks_queens) return true;
     }

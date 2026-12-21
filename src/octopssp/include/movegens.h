@@ -200,39 +200,11 @@ static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, bo
 }
 
 static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
-    if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
-    octopus_board_update_pins(brd, COLOR_WHITE);
-    octopus_board_update_pins(brd, COLOR_BLACK);
-    picker->stage = 2;
-    picker->froms = 0ULL;
-    picker->tos = 0ULL;
-    picker->current_from_sq = SQ_NONE;
-    picker->current_flags = FLAG_NORMAL;
-    picker->current_gen = 0;
-    picker->tt_move = tt_move;
-    picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
+    octopssp_prep_stage2_movegens_white(picker, brd, tt_move);
 }
 
 static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
-    if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
-    octopus_board_update_pins(brd, COLOR_WHITE);
-    octopus_board_update_pins(brd, COLOR_BLACK);
-    picker->stage = 3;
-    picker->froms = 0ULL;
-    picker->tos = 0ULL;
-    picker->current_from_sq = SQ_NONE;
-    picker->current_flags = FLAG_NORMAL;
-    picker->current_gen = 0;
-    picker->tt_move = tt_move;
-    uint64_t mask = STAGE3_QUIET_MASK & (~brd->generator_bitfield);
-    if (!(brd->pawns_white & PAWN_START_RANK_white)) {
-        mask &= ~DOUBLE_PAWN_PUSH_MASK;
-    }
-    picker->generator_bitfield = mask;
+    octopssp_prep_stage3_movegens_white(picker, brd, tt_move);
 }
 
 #endif /* OCTOPSSP_MOVEGENS_H */

@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite & Stateful Invariants */
+/* tests/test_perft.c - Layer 4C: Multi-Depth Perft Verification Suite      */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11)                                                  */
 /* ========================================================================= */
@@ -135,9 +135,48 @@ static void octopssp_assert_board_invariants(const board_t* brd, const state_inf
     }
 }
 
+static void octopssp_prep_node_state(board_t* brd, state_info_t* st, color_t active_color) {
+    if (!brd || !st) return;
+
+    /* 1. Update attack bitboards for both sides */
+    octopus_board_update_attacks(brd, COLOR_WHITE);
+    octopus_board_update_attacks(brd, COLOR_BLACK);
+
+    /* 2. Update pins ONLY for active side */
+    brd->pinned_pieces = 0ULL;
+    for (int i = 0; i < 64; i++) brd->pin_ray[i] = 0ULL;
+    octopus_board_update_pins(brd, active_color);
+
+    /* 3. Sync pinned_pieces and pin_ray to st frame */
+    st->pinned_pieces = brd->pinned_pieces;
+    for (int i = 0; i < 64; i++) {
+        st->pin_ray[i] = brd->pin_ray[i];
+    }
+
+    /* 4. Calculate active checkers attacking active player's King */
+    st->checkers = 0ULL;
+    bitboard_t king_bb = (active_color == COLOR_WHITE) ? brd->king_white : brd->king_black;
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        if (active_color == COLOR_WHITE) {
+            st->checkers |= (pawn_attacks_white[king_sq] & brd->pawns_black);
+            st->checkers |= (knight_attacks[king_sq] & brd->knights_black);
+            st->checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black));
+            st->checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
+        } else {
+            st->checkers |= (pawn_attacks_black[king_sq] & brd->pawns_white);
+            st->checkers |= (knight_attacks[king_sq] & brd->knights_white);
+            st->checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white));
+            st->checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
+        }
+    }
+}
+
 /* Recursive Perft Driver with Pin & Check Legality Guard */
 static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     if (depth <= 0) return 1ULL;
+
+    octopssp_prep_node_state(brd, st, active_color);
 
     uint64_t nodes = 0ULL;
     move_picker_t picker;
@@ -227,6 +266,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
 /* Divide-and-Conquer Perft Reporter */
 static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     printf("  >>> Divide-and-Conquer Breakdown (Depth %d) <<<\n", depth);
+    octopssp_prep_node_state(brd, st, active_color);
     uint64_t total_nodes = 0ULL;
     move_picker_t picker;
     int move_count = 0;
@@ -241,7 +281,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
             move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
-            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+            uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
 
             char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
             char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
@@ -277,7 +317,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
             move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
-            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+            uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
 
             char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
             char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
@@ -313,7 +353,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
             move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
-            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+            uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
 
             char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
             char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
@@ -349,7 +389,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
             move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
-            uint8_t flags    = UNPACK_MOVE_FLAGS(move);
+            uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
 
             char from_str[3] = { (char)('a' + (from_sq % 8)), (char)('1' + (from_sq / 8)), '\0' };
             char to_str[3]   = { (char)('a' + (to_sq % 8)), (char)('1' + (to_sq / 8)), '\0' };
@@ -378,11 +418,10 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         }
     }
 
-    printf("  Total Root Moves: %d | Total Sub-Tree Nodes: %llu\n\n", move_count, (unsigned long long)total_nodes);
+    printf("  Total Root Moves: %d | Total Sub-Tree Nodes: %llu\n", move_count, (unsigned long long)total_nodes);
     return total_nodes;
 }
 
-/* FEN Parser Helper */
 static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* active_color) {
     octopus_board_clear(brd);
     octopssp_state_init(st);
@@ -440,7 +479,7 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
 
     if (*p == ' ') p++;
 
-    if (*p != '-' && *p != '\0') {
+    if (*p != '-' && *p != ' ') {
         int ep_file = p[0] - 'a';
         int ep_rank = p[1] - '1';
         st->en_passant_sq = (square_t)(ep_rank * 8 + ep_file);
@@ -458,13 +497,54 @@ static void test_perft_startpos(void) {
 
     octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Standard Startpos");
 
-    perft_divide(&brd, &st, 4, active_color);
-
     ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
     ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "Startpos Depth 2");
     ASSERT_PERFT(8902ULL, perft_driver(&brd, &st, 3, active_color), "Startpos Depth 3");
     ASSERT_PERFT(197281ULL, perft_driver(&brd, &st, 4, active_color), "Startpos Depth 4");
     ASSERT_PERFT(4865609ULL, perft_driver(&brd, &st, 5, active_color), "Startpos Depth 5");
+}
+
+static void test_perft_e2e4_subtree(void) {
+    printf("\n--- Perft Benchmark 1B: Sub-Tree after 1. e2e4 ---\n");
+    board_t brd;
+    state_info_t st;
+    color_t active_color;
+    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", &active_color);
+
+    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. e2e4 Depth 1");
+    ASSERT_PERFT(600ULL, perft_driver(&brd, &st, 2, active_color), "1. e2e4 Depth 2");
+    ASSERT_PERFT(13160ULL, perft_driver(&brd, &st, 3, active_color), "1. e2e4 Depth 3");
+    ASSERT_PERFT(405385ULL, perft_driver(&brd, &st, 4, active_color), "1. e2e4 Depth 4");
+}
+
+static void test_perft_a2a3_subtree(void) {
+    printf("\n--- Perft Benchmark 1C: Sub-Tree after 1. a2a3 (Diagnostic Divide) ---\n");
+    board_t brd;
+    state_info_t st;
+    color_t active_color;
+    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR b KQkq - 0 1", &active_color);
+
+    perft_divide(&brd, &st, 4, active_color);
+
+    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. a2a3 Depth 1");
+    ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "1. a2a3 Depth 2");
+    ASSERT_PERFT(8457ULL, perft_driver(&brd, &st, 3, active_color), "1. a2a3 Depth 3");
+    ASSERT_PERFT(181046ULL, perft_driver(&brd, &st, 4, active_color), "1. a2a3 Depth 4");
+}
+
+static void test_perft_c2c4_subtree(void) {
+    printf("\n--- Perft Benchmark 1D: Sub-Tree after 1. c2c4 (Diagnostic Divide) ---\n");
+    board_t brd;
+    state_info_t st;
+    color_t active_color;
+    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1", &active_color);
+
+    perft_divide(&brd, &st, 4, active_color);
+
+    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. c2c4 Depth 1");
+    ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "1. c2c4 Depth 2");
+    ASSERT_PERFT(9744ULL, perft_driver(&brd, &st, 3, active_color), "1. c2c4 Depth 3");
+    ASSERT_PERFT(240003ULL, perft_driver(&brd, &st, 4, active_color), "1. c2c4 Depth 4");
 }
 
 static void test_perft_kiwetech(void) {
@@ -521,15 +601,23 @@ static void test_perft_pos4(void) {
 
 int main(void) {
     printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: Stateful Perft Verification v8    \n");
+    printf("  OctoPSSP Kernel: Stateful Perft Verification v12   \n");
     printf("=====================================================\n");
 
     octopssp_init_bitboards();
 
     test_perft_startpos();
+    test_perft_e2e4_subtree();
+    test_perft_a2a3_subtree();
+    test_perft_c2c4_subtree();
     test_perft_kiwetech();
     test_perft_pos3();
     test_perft_pos4();
 
-    return 0;
+    printf("\n=====================================================\n");
+    printf("  Perft Execution Summary: %d / %d tests passed\n", tests_passed, tests_run);
+    printf("  Total Sub-Tree Nodes Calculated: %llu\n", (unsigned long long)total_nodes_all_tests);
+    printf("=====================================================\n");
+
+    return (tests_passed == tests_run) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
