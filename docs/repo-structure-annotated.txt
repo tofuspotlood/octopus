@@ -1,0 +1,151 @@
+===============================================================================
+OCTOPUS CHESS ENGINE - REPOSITORY DIRECTORY STRUCTURE (ANNOTATED)
+===============================================================================
+
+EXECUTIVE SUMMARY & ARCHITECTURAL REFACTORING OVERVIEW
+
+The repository directory structure has been updated to reflect the latest state
+of the Octopus chess ecosystem and OctoPSSP search kernel. Key structural updates
+and modifications include:
+
+1. Test Suite Consolidation (src/tests/): The unit test and perft validation
+   suite has been relocated from ./tests/ directly into src/tests/ to ensure
+   all kernel testing harnesses reside cleanly within the src/ source tree.
+
+2. Offline Tooling Subsystem (src/tools/): Introduced a dedicated src/tools/
+   directory containing standalone utilities, including:
+   - zobrist_seed_hunter.c: A multi-threaded C11 Monte Carlo / brute-force PRNG
+     seed scanner designed to find optimal MT19937-64 seeds yielding balanced
+     50.0% bit-column density, maximized pairwise Hamming distance (>= 18 bits),
+     and zero 4-cycle XOR cancellations across the 793 static Zobrist keys.
+   - zobrist_n6_cycle.c: A 3+3 meet-in-the-middle verification tool used to
+     generate the Zobrist proof certificate up through N <= 6 triplet/sextuplet
+     cancellations.
+
+3. Layer 3 Transposition Sub-Template Implementations (src/octopssp/templates/):
+   Added inline implementation template headers:
+   - qtt_impl.h: Inline perspective-split template interfaces
+     (PLAYER(octopssp_qtt_write_with_spillover)) supporting Depth-0 Main TT
+     Spillover during Stage 4 quiescence search.
+   - tt_impl.h: Inline perspective-split template interfaces for lockless
+     16-byte XOR mainline Transposition Table operations.
+
+4. Documentation Naming Standardization (docs/): Standardized specification
+   filenames to use hyphenated lowercase naming conventions
+   (architecture-overview.md, move-picker-matrix.md, movegens-blueprint.md)
+   and added repo-structure-annotated.txt.
+
+5. Project Footprint: Expanded directory structure to 14 directories, 56 files.
+
+===============================================================================
+ANNOTATED REPOSITORY DIRECTORY TREE MAP
+===============================================================================
+
+.                                               # Root repository directory
+├── agents                                     # AI coding agent layer isolation rulebooks
+│   ├── layer3.md                              # Rulebook isolating Layer 3 transposition table invariants
+│   ├── layer4-1.md                            # Rulebook for Layer 4 Part 1 dispatch loop and frame entry
+│   ├── layer4-2a.md                           # Rulebook for Layer 4 Part 2 tactical promotions & heavy captures
+│   ├── layer4-2b.md                           # Rulebook for Layer 4 Part 2/3 light captures, EP, & castling
+│   └── layer4-2c.md                           # Rulebook for Layer 4 Part 4 quiet move safety tiers
+├── data                                       # Staging directory for books, NNUE weights, and datasets
+├── docs                                       # Technical documentation and design specifications directory
+│   ├── architecture-overview.md               # Master 7-layer ecosystem specification
+│   ├── move-picker-matrix.md                  # MovePicker state machine and jump table specification
+│   ├── movegens-blueprint.md                  # Layer 4 MovePicker driver defensive engineering contract
+│   └── repo-structure-annotated.txt           # Architectural snapshot of the annotated repository directory tree
+├── src                                        # Engine C11 source code root directory
+│   ├── books                                  # Opening book mmap probing and polyglot parser subsystem
+│   ├── include                                # Shared global engine header inclusion directory
+│   │   ├── chess.h                            # Board state helper prototypes and data structures
+│   │   ├── macro_utils.h                      # Token concatenation primitives (CONCAT, PLAYER, OPPONENT)
+│   │   ├── prng.h                             # 64-bit PRNG seeding and state generator declarations
+│   │   ├── state_info.h                       # Ply-indexed history stack tracking board state & DirtyLog
+│   │   └── types.h                            # Core type aliases (bitboard_t) and move packing macros
+│   ├── octopssp                               # OctoPSSP search kernel subsystem directory
+│   │   ├── include                            # Search kernel internal header directory
+│   │   │   ├── bitboards.h                    # Layer 2 bit intrinsics and rotated line slicing macros
+│   │   │   ├── movegens.h                     # Layer 4A sub-generator signatures and bitfield masks
+│   │   │   ├── moves.h                        # Layer 4B MovePicker state frame and picker definitions
+│   │   │   ├── qtt.h                          # Layer 3 Quiescent Transposition Table structures
+│   │   │   ├── tt.h                           # Layer 3 Mainline Transposition Table structures
+│   │   │   └── zobrist.h                      # Declarations for 64-bit Zobrist key hashing operations
+│   │   ├── templates                          # Sub-template inclusions for monolithic driver functions
+│   │   │   ├── attack_tmpl.h                  # Color-split pawn and slider attack shift macros
+│   │   │   ├── makemove_tmpl.h                # Perspective-split make_move state transition template
+│   │   │   ├── movegens_part1_dispatch_tmpl.h # Part 1 frame entry & 63-label computed GOTO dispatch loop
+│   │   │   ├── movegens_part2_promos_heavy_captures_tmpl.h # Part 2 promotions & heavy MVV-LVA captures
+│   │   │   ├── movegens_part3_light_captures_castle_tmpl.h  # Part 3 light captures, EP, & castling rights
+│   │   │   ├── movegens_part4_quiets_tmpl.h   # Part 4 quiet moves across 4 safety tiers
+│   │   │   ├── movegens_tmpl.h                # Master monolithic inclusion template incorporating Parts 1-4
+│   │   │   ├── pinrays_tmpl.h                 # 64-bit pin rays and pinned piece mask calculator
+│   │   │   ├── qtt_impl.h                     # Inline function implementations for lockless QTT probe and spillover operations
+│   │   │   ├── qtt_tmpl.h                     # Lockless QTT probe and store operation template
+│   │   │   ├── tt_impl.h                      # Inline function implementations for lockless mainline TT probe and store operations
+│   │   │   ├── tt_tmpl.h                      # Lockless mainline TT probe and store operation template
+│   │   │   └── unmakemove_tmpl.h              # Perspective-split unmake_move state restoration template
+│   │   ├── bitboards.c                        # Layer 2 bitboard intrinsics and precomputed attack tables
+│   │   ├── movegens.c                         # Layer 4A atomic sub-generator function instantiations
+│   │   ├── moves.c                            # Layer 4B monolithic MovePicker driver compilation unit
+│   │   ├── qtt.c                              # Layer 3 HugePages allocation & QTT table management
+│   │   ├── tt.c                               # Layer 3 HugePages allocation & TT table management
+│   │   └── zobrist.c                          # 64-bit Zobrist pseudo-random array initialization
+│   ├── tests                                  # Unit test and perft validation harness directory
+│   │   ├── test_bitboards.c                   # Unit test suite for Layer 2 bitboard intrinsics
+│   │   ├── test_chess.c                       # Unit test suite for board state management & FEN parsing
+│   │   ├── test_movegens.c                    # Unit test suite for Layer 4 MovePicker sub-generators
+│   │   ├── test_moves.c                       # Unit test suite for 16-bit move packing & state transitions
+│   │   ├── test_perft.c                       # Multi-depth perft benchmark suite for leaf validation
+│   │   ├── test_prng.c                        # Test harness for PRNG period distribution and seeds
+│   │   ├── test_tt.c                          # Test harness for lockless 16-byte TT probes & stores
+│   │   └── test_zobrist.c                     # Test harness for incremental Zobrist hash updates
+│   ├── tools                                  # Standalone offline tools and optimization utilities directory
+│   │   ├── zobrist_n6_cycle.c                 # Hash analysis utility evaluating N6 Zobrist key cycle properties and collision bounds
+│   │   └── zobrist_seed_hunter.c              # Offline PRNG seed brute-force optimization tool for generating optimal Zobrist hashing keys
+│   ├── training                               # Offline dataset harvesters and SPSA tuner subsystem
+│   ├── uci                                    # Layer 7 UCI protocol gateway and stdin command parser
+│   ├── chess.c                                # General chess helper routines, FEN parsing, and board check
+│   ├── octopus.c                              # Root application entry point and CLI mode dispatcher
+│   └── prng.c                                 # 64-bit PRNG implementation (xorshift)
+├── AGENTS.md                                  # Master AI coding agent rulebook and microarchitectural constraints
+├── LICENSE                                    # Project software license
+├── Makefile                                   # Out-of-tree build script with Zen 5 flags (-O3 -march=znver5)
+└── README.md                                  # Primary user documentation and project build overview
+
+14 directories, 56 files
+
+===============================================================================
+DETAILED DIRECTORY BREAKDOWN & ARCHITECTURE MAPPING
+===============================================================================
+
+1. ROOT & ECOSYSTEM CONFIGURATION FILES
+- AGENTS.md: Master contract establishing non-negotiable architectural invariants
+  (plain C11 baseline, suffix-only color naming, PLAYER(...)/OPPONENT(...) macro DSL,
+  and one-way header inclusions) to protect code generation against AI coding agent
+  regressions.
+- Makefile: Out-of-tree build configuration specifying target optimization flags
+  (-std=c11 -O3 -march=znver5 -pthread -lm).
+- README.md: Primary repository documentation outlining project taxonomy (Octopus
+  ecosystem vs. OctoPSSP kernel), build instructions, and system requirements.
+
+2. AI CODING AGENT RULEBOOKS (/agents/)
+Contains layer-isolated rulebooks for LLM code generation:
+- layer3.md: Rules isolating Layer 3 transposition memory invariants (color
+  segregation, zero side-to-move bits, lockless 16-byte XOR verification).
+- layer4-1.md .. layer4-2c.md: Modular specifications governing the 4-part sub-template
+  splits for the monolithic MovePicker driver and 63 atomic sub-generators.
+
+3. ENGINE CORE SUBSYSTEMS (/src/)
+- /src/include/: Shared core engine definitions, including macro_utils.h (token
+  concatenation helpers), types.h (bit-packed primitive type aliases), and state_info.h
+  (ply-indexed search stack & DirtyLog).
+- /src/octopssp/: The core search kernel containing Layers 1-6 implementation.
+  Includes template files in templates/ split across 4 parts to isolate computed GOTO
+  labels and MVV-LVA sub-generators, alongside qtt_impl.h and tt_impl.h for inline
+  lockless hash table probing.
+- /src/tests/: Integrated unit test harnesses and multi-depth Perft validation binaries
+  (test_perft.c, test_bitboards.c, test_movegens.c, test_tt.c, test_zobrist.c).
+- /src/tools/: Standalone C11 tools for offline Zobrist seed optimization
+  (zobrist_seed_hunter.c) and cycle analysis (zobrist_n6_cycle.c).
+- /src/books/, /src/training/, /src/uci/: Subsystems for binary opening book mmap
+  probing, SPSA tuning / self-play harvesting, and Layer 7 UCI protocol async I/O handling.
