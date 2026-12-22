@@ -28,6 +28,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
 
     bitboard_t from_bb = (1ULL << from_sq);
     bitboard_t to_bb   = (1ULL << to_sq);
+    bitboard_t from_to_bb = from_bb | to_bb;
 
     /* 1. Stack Linkage & History Preservation */
     st->previous        = prev_st;
@@ -44,26 +45,12 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
     st->captured_piece  = PIECE_TYPE_NONE;
     st->dirty_log.dirty_num = 0;
 
-    /* 2. Identify Moving Piece Type */
-    piece_type_t moving_piece = PIECE_TYPE_NONE;
-    if (brd->PLAYER(pawns) & from_bb)        moving_piece = PIECE_TYPE_PAWN;
-    else if (brd->PLAYER(knights) & from_bb) moving_piece = PIECE_TYPE_KNIGHT;
-    else if (brd->PLAYER(bishops) & from_bb) moving_piece = PIECE_TYPE_BISHOP;
-    else if (brd->PLAYER(rooks) & from_bb)   moving_piece = PIECE_TYPE_ROOK;
-    else if (brd->PLAYER(queens) & from_bb)  moving_piece = PIECE_TYPE_QUEEN;
-    else if (brd->PLAYER(king) & from_bb)    moving_piece = PIECE_TYPE_KING;
-
-    if (moving_piece == PIECE_TYPE_PAWN) {
-        st->halfmove_clock = 0;
-    }
-
-    /* 3. Capture Processing */
+    /* 2. Integrated Capture Processing (Pawn Fast-Path + 5-Piece Binary Tree) */
     square_t cap_sq = to_sq;
-    bitboard_t cap_bb = to_bb;
 
     if (flags == FLAG_EN_PASSANT) {
         cap_sq = PLAYER(EP_CAP_SQ)(to_sq);
-        cap_bb = (1ULL << cap_sq);
+        bitboard_t cap_bb = (1ULL << cap_sq);
         st->captured_piece = PIECE_TYPE_PAWN;
         st->halfmove_clock = 0;
         brd->OPPONENT(pawns) ^= cap_bb;
@@ -72,33 +59,69 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         brd->a1h8_pieces ^= a1h8_lomask[cap_sq];
         brd->a8h1_pieces ^= a8h1_lomask[cap_sq];
     } else if (to_bb & brd->OPPONENT(all_pieces)) {
-        if (brd->OPPONENT(pawns) & to_bb)        st->captured_piece = PIECE_TYPE_PAWN;
-        else if (brd->OPPONENT(knights) & to_bb) st->captured_piece = PIECE_TYPE_KNIGHT;
-        else if (brd->OPPONENT(bishops) & to_bb) st->captured_piece = PIECE_TYPE_BISHOP;
-        else if (brd->OPPONENT(rooks) & to_bb)   st->captured_piece = PIECE_TYPE_ROOK;
-        else if (brd->OPPONENT(queens) & to_bb)  st->captured_piece = PIECE_TYPE_QUEEN;
-
         st->halfmove_clock = 0;
-
-        if (st->captured_piece == PIECE_TYPE_PAWN)        brd->OPPONENT(pawns)   ^= to_bb;
-        else if (st->captured_piece == PIECE_TYPE_KNIGHT) brd->OPPONENT(knights) ^= to_bb;
-        else if (st->captured_piece == PIECE_TYPE_BISHOP) brd->OPPONENT(bishops) ^= to_bb;
-        else if (st->captured_piece == PIECE_TYPE_ROOK)   brd->OPPONENT(rooks)   ^= to_bb;
-        else if (st->captured_piece == PIECE_TYPE_QUEEN)  brd->OPPONENT(queens)  ^= to_bb;
-
         brd->OPPONENT(all_pieces) ^= to_bb;
+
+        /* Single-pass identification + mutation for opponent captured piece */
+        if (brd->OPPONENT(pawns) & to_bb) {
+            st->captured_piece = PIECE_TYPE_PAWN;
+            brd->OPPONENT(pawns) ^= to_bb;
+        } else {
+            bitboard_t minor_pieces = brd->OPPONENT(knights) | brd->OPPONENT(bishops);
+            if (minor_pieces & to_bb) {
+                if (brd->OPPONENT(knights) & to_bb) {
+                    st->captured_piece = PIECE_TYPE_KNIGHT;
+                    brd->OPPONENT(knights) ^= to_bb;
+                } else {
+                    st->captured_piece = PIECE_TYPE_BISHOP;
+                    brd->OPPONENT(bishops) ^= to_bb;
+                }
+            } else {
+                if (brd->OPPONENT(rooks) & to_bb) {
+                    st->captured_piece = PIECE_TYPE_ROOK;
+                    brd->OPPONENT(rooks) ^= to_bb;
+                } else if (brd->OPPONENT(queens) & to_bb) {
+                    st->captured_piece = PIECE_TYPE_QUEEN;
+                    brd->OPPONENT(queens) ^= to_bb;
+                }
+            }
+        }
     }
 
-    /* 4. Execute Primary Piece Movement */
-    bitboard_t from_to_bb = from_bb | to_bb;
+    /* 3. Integrated Primary Piece Movement & Promotion Handling */
+    piece_type_t moving_piece = PIECE_TYPE_NONE;
 
     if (flags < FLAG_PROMOTION_KNIGHT || flags > FLAG_PROMOTION_QUEEN) {
-        if (moving_piece == PIECE_TYPE_PAWN)        brd->PLAYER(pawns)   ^= from_to_bb;
-        else if (moving_piece == PIECE_TYPE_KNIGHT) brd->PLAYER(knights) ^= from_to_bb;
-        else if (moving_piece == PIECE_TYPE_BISHOP) brd->PLAYER(bishops) ^= from_to_bb;
-        else if (moving_piece == PIECE_TYPE_ROOK)   brd->PLAYER(rooks)   ^= from_to_bb;
-        else if (moving_piece == PIECE_TYPE_QUEEN)  brd->PLAYER(queens)  ^= from_to_bb;
-        else if (moving_piece == PIECE_TYPE_KING)   brd->PLAYER(king)    ^= from_to_bb;
+        /* Standard Non-Promotion Movements (Pawn Fast-Path + 5-Piece Binary Tree) */
+        if (brd->PLAYER(pawns) & from_bb) {
+            moving_piece = PIECE_TYPE_PAWN;
+            st->halfmove_clock = 0;
+            brd->PLAYER(pawns) ^= from_to_bb;
+        } else {
+            bitboard_t minor_pieces = brd->PLAYER(knights) | brd->PLAYER(bishops);
+            if (minor_pieces & from_bb) {
+                if (brd->PLAYER(knights) & from_bb) {
+                    moving_piece = PIECE_TYPE_KNIGHT;
+                    brd->PLAYER(knights) ^= from_to_bb;
+                } else {
+                    moving_piece = PIECE_TYPE_BISHOP;
+                    brd->PLAYER(bishops) ^= from_to_bb;
+                }
+            } else {
+                if (brd->PLAYER(rooks) & from_bb) {
+                    moving_piece = PIECE_TYPE_ROOK;
+                    brd->PLAYER(rooks) ^= from_to_bb;
+                } else {
+                    if (brd->PLAYER(queens) & from_bb) {
+                        moving_piece = PIECE_TYPE_QUEEN;
+                        brd->PLAYER(queens) ^= from_to_bb;
+                    } else {
+                        moving_piece = (piece_type_t)6;
+                        brd->PLAYER(king) ^= from_to_bb;
+                    }
+                }
+            }
+        }
 
         brd->PLAYER(all_pieces) ^= from_to_bb;
 
@@ -114,19 +137,26 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
             st->dirty_log.dirty_num = 2;
         }
     } else {
-        /* Promotion Handling */
+        /* Integrated Promotion Handling: Fast-Path Queen + Underpromotion Fallback */
+        moving_piece = PIECE_TYPE_PAWN;
+        st->halfmove_clock = 0;
         brd->PLAYER(pawns) ^= from_bb;
 
         piece_type_t promo_piece = PIECE_TYPE_QUEEN;
-        if (flags == FLAG_PROMOTION_KNIGHT)      promo_piece = PIECE_TYPE_KNIGHT;
-        else if (flags == FLAG_PROMOTION_BISHOP) promo_piece = PIECE_TYPE_BISHOP;
-        else if (flags == FLAG_PROMOTION_ROOK)   promo_piece = PIECE_TYPE_ROOK;
-        else if (flags == FLAG_PROMOTION_QUEEN)  promo_piece = PIECE_TYPE_QUEEN;
 
-        if (promo_piece == PIECE_TYPE_KNIGHT)      brd->PLAYER(knights) |= to_bb;
-        else if (promo_piece == PIECE_TYPE_BISHOP) brd->PLAYER(bishops) |= to_bb;
-        else if (promo_piece == PIECE_TYPE_ROOK)   brd->PLAYER(rooks)   |= to_bb;
-        else if (promo_piece == PIECE_TYPE_QUEEN)  brd->PLAYER(queens)  |= to_bb;
+        if (flags == FLAG_PROMOTION_QUEEN) {
+            promo_piece = PIECE_TYPE_QUEEN;
+            brd->PLAYER(queens) |= to_bb;
+        } else if (flags == FLAG_PROMOTION_KNIGHT) {
+            promo_piece = PIECE_TYPE_KNIGHT;
+            brd->PLAYER(knights) |= to_bb;
+        } else if (flags == FLAG_PROMOTION_ROOK) {
+            promo_piece = PIECE_TYPE_ROOK;
+            brd->PLAYER(rooks) |= to_bb;
+        } else { /* FLAG_PROMOTION_BISHOP */
+            promo_piece = PIECE_TYPE_BISHOP;
+            brd->PLAYER(bishops) |= to_bb;
+        }
 
         brd->PLAYER(all_pieces) ^= from_to_bb;
 
@@ -147,7 +177,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         }
     }
 
-    /* 5. Special Castling Rook Movements */
+    /* 4. Special Castling Rook Movements */
     if (flags == FLAG_CASTLE_SHORT) {
         square_t rfrom = PLAYER(ROOK_FROM_SHORT), rto = PLAYER(ROOK_TO_SHORT);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
@@ -176,7 +206,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         st->dirty_log.dirty_num = 2;
     }
 
-    /* 6. Double Pawn Push En Passant Target */
+    /* 5. Double Pawn Push En Passant Target */
     if (moving_piece == PIECE_TYPE_PAWN) {
         int diff = (int)to_sq - (int)from_sq;
         if (diff == 16 || diff == -16) {
@@ -184,7 +214,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         }
     }
 
-    /* 7. Master Occupancies & Rotated Line Slicing Updates */
+    /* 6. Master Occupancies & Rotated Line Slicing Updates */
     brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
 
     if (flags == FLAG_EN_PASSANT) {
@@ -201,6 +231,6 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     }
 
-    /* 8. Update Castling Rights Mask */
+    /* 7. Update Castling Rights Mask */
     st->castling_rights &= (castling_rights_mask[from_sq] & castling_rights_mask[to_sq]);
 }
