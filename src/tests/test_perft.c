@@ -535,7 +535,7 @@ static void run_perft_suite(void) {
     ASSERT_PERFT(197281ULL,   perft_driver(&brd, &st, 4, active_color), "Startpos Depth 4");
     ASSERT_PERFT(4865609ULL,  perft_driver(&brd, &st, 5, active_color), "Startpos Depth 5");
 
-    /* Test Position 2: Kiwipete (Depth 1..4) */
+    /* Test Position 2: Kiwipete (Depth 1..4 / 5 in DEBUG) */
     printf("\n--- Position 2: Kiwipete ---\n");
     setup_fen(&brd, &st, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &active_color);
     ASSERT_PERFT(48ULL,       perft_driver(&brd, &st, 1, active_color), "Kiwipete Depth 1");
@@ -548,6 +548,9 @@ static void run_perft_suite(void) {
 #else
     ASSERT_PERFT(4085603ULL,  perft_driver(&brd, &st, 4, active_color), "Kiwipete Depth 4");
 #endif
+#if defined(DEBUG)
+    ASSERT_PERFT(193690690ULL, perft_driver(&brd, &st, 5, active_color), "Kiwipete Depth 5");
+#endif
 
     /* Test Position 3: Silverman En Passant & Pin Focus (Depth 1..5) */
     printf("\n--- Position 3: En Passant & Pin Focus ---\n");
@@ -558,29 +561,38 @@ static void run_perft_suite(void) {
     ASSERT_PERFT(43238ULL,    perft_driver(&brd, &st, 4, active_color), "Position 3 Depth 4");
     ASSERT_PERFT(674624ULL,   perft_driver(&brd, &st, 5, active_color), "Position 3 Depth 5");
 
-    /* Test Position 4: Castling & Check Focus (Depth 1..4) */
+    /* Test Position 4: Castling & Check Focus (Depth 1..4 / 5 in DEBUG) */
     printf("\n--- Position 4: Castling & Check Focus ---\n");
     setup_fen(&brd, &st, "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", &active_color);
     ASSERT_PERFT(6ULL,        perft_driver(&brd, &st, 1, active_color), "Position 4 Depth 1");
     ASSERT_PERFT(264ULL,      perft_driver(&brd, &st, 2, active_color), "Position 4 Depth 2");
     ASSERT_PERFT(9467ULL,     perft_driver(&brd, &st, 3, active_color), "Position 4 Depth 3");
     ASSERT_PERFT(422333ULL,   perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
+#if defined(DEBUG)
+    ASSERT_PERFT(15833292ULL, perft_driver(&brd, &st, 5, active_color), "Position 4 Depth 5");
+#endif
 
-    /* Test Position 5: Talkchess Complex Promotions (Depth 1..4) */
+    /* Test Position 5: Talkchess Complex Promotions (Depth 1..4 / 5 in DEBUG) */
     printf("\n--- Position 5: Talkchess Complex Promotions ---\n");
     setup_fen(&brd, &st, "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", &active_color);
     ASSERT_PERFT(44ULL,       perft_driver(&brd, &st, 1, active_color), "Position 5 Depth 1");
     ASSERT_PERFT(1486ULL,     perft_driver(&brd, &st, 2, active_color), "Position 5 Depth 2");
     ASSERT_PERFT(62379ULL,    perft_driver(&brd, &st, 3, active_color), "Position 5 Depth 3");
     ASSERT_PERFT(2103487ULL,  perft_driver(&brd, &st, 4, active_color), "Position 5 Depth 4");
+#if defined(DEBUG)
+    ASSERT_PERFT(89941194ULL, perft_driver(&brd, &st, 5, active_color), "Position 5 Depth 5");
+#endif
 
-    /* Test Position 6: Symmetrical Stress Test (Depth 1..4) */
+    /* Test Position 6: Symmetrical Stress Test (Depth 1..4 / 5 in DEBUG) */
     printf("\n--- Position 6: Symmetrical Stress Test ---\n");
     setup_fen(&brd, &st, "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10", &active_color);
     ASSERT_PERFT(46ULL,       perft_driver(&brd, &st, 1, active_color), "Position 6 Depth 1");
     ASSERT_PERFT(2079ULL,     perft_driver(&brd, &st, 2, active_color), "Position 6 Depth 2");
     ASSERT_PERFT(89890ULL,    perft_driver(&brd, &st, 3, active_color), "Position 6 Depth 3");
     ASSERT_PERFT(3894594ULL,  perft_driver(&brd, &st, 4, active_color), "Position 6 Depth 4");
+#if defined(DEBUG)
+    ASSERT_PERFT(164075551ULL, perft_driver(&brd, &st, 5, active_color), "Position 6 Depth 5");
+#endif
 
     clock_t end_time = clock();
     double elapsed_sec = (double)(end_time - start_time) / CLOCKS_PER_SEC;

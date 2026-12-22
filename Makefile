@@ -5,7 +5,7 @@
 # =========================================================================
 
 CC ?= gcc
-CFLAGS ?= -std=c11 -O3 -Wall -Wextra -pedantic \
+CFLAGS ?= -std=c11 -O3 -Wall -Wextra -pedantic -DDEBUG \
           -march=znver5 -mavx512f -mavx512bw -mavx512dq -mavx512vnni \
           -mbmi -mbmi2 -mpopcnt \
           -Isrc/include -Isrc/octopssp/include -Isrc/octopssp/templates
