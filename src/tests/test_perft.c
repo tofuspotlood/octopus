@@ -520,6 +520,8 @@ static void run_perft_suite(void) {
     printf("  OctoPSSP Layer 4C: Multi-Depth Perft Suite\n");
     printf("=====================================================\n");
 
+    clock_t start_time = clock();
+
     board_t brd;
     state_info_t st;
     color_t active_color;
@@ -547,13 +549,14 @@ static void run_perft_suite(void) {
     ASSERT_PERFT(4085603ULL,  perft_driver(&brd, &st, 4, active_color), "Kiwipete Depth 4");
 #endif
 
-    /* Test Position 3: Silverman En Passant & Pin Focus (Depth 1..4) */
+    /* Test Position 3: Silverman En Passant & Pin Focus (Depth 1..5) */
     printf("\n--- Position 3: En Passant & Pin Focus ---\n");
     setup_fen(&brd, &st, "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", &active_color);
     ASSERT_PERFT(14ULL,       perft_driver(&brd, &st, 1, active_color), "Position 3 Depth 1");
     ASSERT_PERFT(191ULL,      perft_driver(&brd, &st, 2, active_color), "Position 3 Depth 2");
     ASSERT_PERFT(2812ULL,     perft_driver(&brd, &st, 3, active_color), "Position 3 Depth 3");
-    ASSERT_PERFT(43238ULL,    perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
+    ASSERT_PERFT(43238ULL,    perft_driver(&brd, &st, 4, active_color), "Position 3 Depth 4");
+    ASSERT_PERFT(674624ULL,   perft_driver(&brd, &st, 5, active_color), "Position 3 Depth 5");
 
     /* Test Position 4: Castling & Check Focus (Depth 1..4) */
     printf("\n--- Position 4: Castling & Check Focus ---\n");
@@ -571,10 +574,24 @@ static void run_perft_suite(void) {
     ASSERT_PERFT(62379ULL,    perft_driver(&brd, &st, 3, active_color), "Position 5 Depth 3");
     ASSERT_PERFT(2103487ULL,  perft_driver(&brd, &st, 4, active_color), "Position 5 Depth 4");
 
+    /* Test Position 6: Symmetrical Stress Test (Depth 1..4) */
+    printf("\n--- Position 6: Symmetrical Stress Test ---\n");
+    setup_fen(&brd, &st, "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10", &active_color);
+    ASSERT_PERFT(46ULL,       perft_driver(&brd, &st, 1, active_color), "Position 6 Depth 1");
+    ASSERT_PERFT(2079ULL,     perft_driver(&brd, &st, 2, active_color), "Position 6 Depth 2");
+    ASSERT_PERFT(89890ULL,    perft_driver(&brd, &st, 3, active_color), "Position 6 Depth 3");
+    ASSERT_PERFT(3894594ULL,  perft_driver(&brd, &st, 4, active_color), "Position 6 Depth 4");
+
+    clock_t end_time = clock();
+    double elapsed_sec = (double)(end_time - start_time) / CLOCKS_PER_SEC;
+    double nps = (elapsed_sec > 0.0) ? ((double)total_nodes_all_tests / elapsed_sec) : 0.0;
+
     printf("\n=====================================================\n");
     printf("  Results: %d / %d perft tests passed (%s)\n",
            tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("  Total perft nodes evaluated: %llu\n", (unsigned long long)total_nodes_all_tests);
+    printf("  Total execution time       : %.4f s\n", elapsed_sec);
+    printf("  Average NPS                : %.2f MNPS (%.0f NPS)\n", nps / 1e6, nps);
     printf("=====================================================\n");
 }
 
