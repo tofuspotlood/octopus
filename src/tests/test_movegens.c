@@ -64,6 +64,36 @@ static int tests_passed = 0;
         } \
     } while (0)
 
+static void setup_startpos(board_t* brd) {
+    octopus_board_clear(brd);
+
+    /* White pieces */
+    octopus_board_set_piece(brd, SQ_A1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_B1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_C1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_D1, PIECE_TYPE_QUEEN,  COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_E1, PIECE_TYPE_KING,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_F1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_G1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_H1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A2 + file, PIECE_TYPE_PAWN, COLOR_WHITE);
+    }
+
+    /* Black pieces */
+    octopus_board_set_piece(brd, SQ_A8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_B8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_C8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_D8, PIECE_TYPE_QUEEN,  COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_E8, PIECE_TYPE_KING,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_F8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_G8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_H8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A7 + file, PIECE_TYPE_PAWN, COLOR_BLACK);
+    }
+}
+
 /* -------------------------------------------------------------------------
  * Test Suite 1: Stage 2 Initialization & Bitmask Verification
  * ------------------------------------------------------------------------- */
@@ -71,10 +101,14 @@ static void test_stage2_initialization(void) {
     printf("\n--- Test Suite 1: Stage 2 Initialization ---\n");
 
     board_t brd;
-    octopus_board_clear(&brd);
+    setup_startpos(&brd);
+    /* Set promotion pawn on Rank 7, castling rights active, and en-passant target */
+    brd.pawns_white |= (1ULL << SQ_A7);
     brd.generator_bitfield = 0ULL;
     state_info_t st;
     octopssp_state_init(&st);
+    st.castling_rights = 0x0F;
+    st.en_passant_sq = SQ_E6;
 
     move_picker_t picker;
     memset(&picker, 0, sizeof(picker));
@@ -91,8 +125,7 @@ static void test_stage3_initialization(void) {
     printf("\n--- Test Suite 2: Stage 3 Initialization ---\n");
 
     board_t brd;
-    octopus_board_clear(&brd);
-    brd.pawns_white = PAWN_START_RANK_white;
+    setup_startpos(&brd);
     brd.generator_bitfield = 0ULL;
     state_info_t st;
     octopssp_state_init(&st);
@@ -104,12 +137,21 @@ static void test_stage3_initialization(void) {
     ASSERT_TEST(picker.stage == 3, "octopssp_prep_stage3_movegens sets stage to 3");
     ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 38..63)");
 
-    /* Verify double pawn push pruning when no start-rank pawns exist */
-    octopus_board_clear(&brd);
+    /* Verify double pawn push pruning when pawns exist off start rank */
+    setup_startpos(&brd);
+    brd.pawns_white = (1ULL << SQ_E3); /* Pawns exist, but none on Rank 2 */
     brd.generator_bitfield = 0ULL;
     memset(&picker, 0, sizeof(picker));
     octopssp_prep_stage3_movegens(&picker, &brd, &st, MOVE_NONE);
     ASSERT_TEST(picker.generator_bitfield == (STAGE3_QUIET_MASK & ~DOUBLE_PAWN_PUSH_MASK), "octopssp_prep_stage3_movegens prunes double pawn push bits when no start rank pawns exist");
+
+    /* Verify piece-presence pruning when Knights are absent */
+    setup_startpos(&brd);
+    brd.knights_white = 0ULL;
+    brd.generator_bitfield = 0ULL;
+    memset(&picker, 0, sizeof(picker));
+    octopssp_prep_stage3_movegens(&picker, &brd, &st, MOVE_NONE);
+    ASSERT_TEST((picker.generator_bitfield & STAGE3_KNIGHTS_MASK) == 0ULL, "octopssp_prep_stage3_movegens prunes knight generators when no friendly knights exist");
 }
 
 /* -------------------------------------------------------------------------
@@ -119,11 +161,13 @@ static void test_bitfield_exclusion_masking(void) {
     printf("\n--- Test Suite 3: Bitfield Exclusion Masking ---\n");
 
     board_t brd;
-    octopus_board_clear(&brd);
-    brd.pawns_white = PAWN_START_RANK_white;
+    setup_startpos(&brd);
+    brd.pawns_white |= (1ULL << SQ_A7);
     brd.generator_bitfield = (1ULL << 5) | (1ULL << 45); /* Mask out generators 5 and 45 */
     state_info_t st;
     octopssp_state_init(&st);
+    st.castling_rights = 0x0F;
+    st.en_passant_sq = SQ_E6;
 
     move_picker_t picker_s2;
     memset(&picker_s2, 0, sizeof(picker_s2));
@@ -143,8 +187,7 @@ static void test_stage_mask_isolation(void) {
     printf("\n--- Test Suite 4: Stage Mask Isolation ---\n");
 
     board_t brd;
-    octopus_board_clear(&brd);
-    brd.pawns_white = PAWN_START_RANK_white;
+    setup_startpos(&brd);
     brd.generator_bitfield = 0ULL;
     state_info_t st;
     octopssp_state_init(&st);
@@ -239,36 +282,6 @@ static void test_dual_color_entry_points(void) {
 /* -------------------------------------------------------------------------
  * Test Suite 7: Startpos Attack Bitboard Boundary Verification
  * ------------------------------------------------------------------------- */
-static void setup_startpos(board_t* brd) {
-    octopus_board_clear(brd);
-
-    /* White pieces */
-    octopus_board_set_piece(brd, SQ_A1, PIECE_TYPE_ROOK,   COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_B1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_C1, PIECE_TYPE_BISHOP, COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_D1, PIECE_TYPE_QUEEN,  COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_E1, PIECE_TYPE_KING,   COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_F1, PIECE_TYPE_BISHOP, COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_G1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
-    octopus_board_set_piece(brd, SQ_H1, PIECE_TYPE_ROOK,   COLOR_WHITE);
-    for (int file = 0; file < 8; file++) {
-        octopus_board_set_piece(brd, SQ_A2 + file, PIECE_TYPE_PAWN, COLOR_WHITE);
-    }
-
-    /* Black pieces */
-    octopus_board_set_piece(brd, SQ_A8, PIECE_TYPE_ROOK,   COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_B8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_C8, PIECE_TYPE_BISHOP, COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_D8, PIECE_TYPE_QUEEN,  COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_E8, PIECE_TYPE_KING,   COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_F8, PIECE_TYPE_BISHOP, COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_G8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
-    octopus_board_set_piece(brd, SQ_H8, PIECE_TYPE_ROOK,   COLOR_BLACK);
-    for (int file = 0; file < 8; file++) {
-        octopus_board_set_piece(brd, SQ_A7 + file, PIECE_TYPE_PAWN, COLOR_BLACK);
-    }
-}
-
 static void test_startpos_attack_bitboards(void) {
     printf("\n--- Test Suite 7: Startpos Attack Bitboard Boundary Verification ---\n");
 
@@ -303,8 +316,6 @@ int main(void) {
     printf("  OctoPSSP Layer 4: Move Generator State Machine Tests\n");
     printf("=====================================================\n");
 
-    octopssp_init_bitboards();
-
     test_stage2_initialization();
     test_stage3_initialization();
     test_bitfield_exclusion_masking();
@@ -315,7 +326,9 @@ int main(void) {
 
     printf("\n=====================================================\n");
     printf("  Results: %d / %d tests passed (%s)\n",
-           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
+           tests_passed, tests_run,
+           (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("=====================================================\n");
-    return (tests_passed == tests_run) ? 0 : 1;
+
+    return (tests_passed == tests_run) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
