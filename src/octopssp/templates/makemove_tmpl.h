@@ -31,6 +31,8 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
 
     /* 1. Stack Linkage & History Preservation */
     st->previous        = prev_st;
+    st->last_move       = move;
+    st->attacks_dirty   = 0;
     st->castling_rights = prev_st ? prev_st->castling_rights : 0x0F;
     st->en_passant_sq   = SQ_NONE;
     st->halfmove_clock  = prev_st ? (prev_st->halfmove_clock + 1) : 0;
@@ -186,17 +188,14 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
     brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
 
     if (flags == FLAG_EN_PASSANT) {
-        /* cap_sq handled in Section 3; update from_sq and to_sq here */
         brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     } else if (st->captured_piece != PIECE_TYPE_NONE) {
-        /* Standard Capture: from_sq (1->0), to_sq (1->1, no net change at to_sq) */
         brd->file_pieces ^= file_lomask[from_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq];
     } else {
-        /* Quiet Move: from_sq (1->0), to_sq (0->1) */
         brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];

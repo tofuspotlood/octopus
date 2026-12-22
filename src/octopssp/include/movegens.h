@@ -51,6 +51,26 @@
 #include "../macro_utils.h"
 #endif
 
+/* Forward declarations for perspective-split attack functions */
+static inline void octopssp_update_pawn_attacks_white(board_t* brd);
+static inline void octopssp_update_pawn_attacks_black(board_t* brd);
+static inline void octopssp_update_knight_attacks_white(board_t* brd);
+static inline void octopssp_update_knight_attacks_black(board_t* brd);
+static inline void octopssp_update_king_attacks_white(board_t* brd);
+static inline void octopssp_update_king_attacks_black(board_t* brd);
+static inline void octopssp_update_bishop_attacks_white(board_t* brd);
+static inline void octopssp_update_bishop_attacks_black(board_t* brd);
+static inline void octopssp_update_rook_attacks_white(board_t* brd);
+static inline void octopssp_update_rook_attacks_black(board_t* brd);
+static inline void octopssp_update_queen_attacks_white(board_t* brd);
+static inline void octopssp_update_queen_attacks_black(board_t* brd);
+static inline void octopssp_reaggregate_all_attacks_white(board_t* brd);
+static inline void octopssp_reaggregate_all_attacks_black(board_t* brd);
+static inline void octopssp_update_attack_bitboards_white(board_t* brd);
+static inline void octopssp_update_attack_bitboards_black(board_t* brd);
+static inline void octopssp_update_attack_bitboards_incremental_white(board_t* brd, uint16_t move, const state_info_t* st);
+static inline void octopssp_update_attack_bitboards_incremental_black(board_t* brd, uint16_t move, const state_info_t* st);
+
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
 #if __has_include("attack_tmpl.h")
@@ -96,24 +116,6 @@
                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_CONTESTED) | \
                                 (1ULL << GEN_MOV_PAWNS_DOUBLE_HOSTILE) )
 
-#define PACK_MOVE(from, to, flags)     ((uint16_t)(((uint16_t)(to) & 0x3F) | (((uint16_t)(from) & 0x3F) << 6) | (((uint16_t)(flags) & 0x0F) << 12)))
-
-#define UNPACK_MOVE_TO(m)    ((uint8_t)((m) & 0x3F))
-#define UNPACK_MOVE_FROM(m)  ((uint8_t)(((m) >> 6) & 0x3F))
-#define UNPACK_MOVE_FLAGS(m) ((uint8_t)(((m) >> 12) & 0x0F))
-#define MOVE_NONE            0x0000U
-
-enum {
-    FLAG_NORMAL           = 0,
-    FLAG_PROMOTION_KNIGHT = 1,
-    FLAG_PROMOTION_BISHOP = 2,
-    FLAG_PROMOTION_ROOK   = 3,
-    FLAG_PROMOTION_QUEEN  = 4,
-    FLAG_EN_PASSANT       = 5,
-    FLAG_CASTLE_SHORT     = 6,
-    FLAG_CASTLE_LONG      = 7
-};
-
 typedef struct {
     uint8_t  stage;              /* Current Search Stage (1=TT, 2=Tactical, 3=Quiet) */
     uint8_t  current_gen;        /* Currently executing sub-generator index (0..63) */
@@ -130,10 +132,35 @@ uint16_t octopssp_get_next_move_white(move_picker_t* picker, const board_t* brd,
 uint16_t octopssp_get_next_move_black(move_picker_t* picker, const board_t* brd, state_info_t* st);
 
 /* Stage Preparation Inline Routines */
-static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
     if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st) {
+        if (!st->attacks_dirty) {
+            st->saved_pawns_attacks_white   = brd->pawns_attacks_white;
+            st->saved_knights_attacks_white = brd->knights_attacks_white;
+            st->saved_bishops_attacks_white = brd->bishops_attacks_white;
+            st->saved_rooks_attacks_white   = brd->rooks_attacks_white;
+            st->saved_queens_attacks_white  = brd->queens_attacks_white;
+            st->saved_king_attacks_white    = brd->king_attacks_white;
+            st->saved_all_attacks_white     = brd->all_attacks_white;
+
+            st->saved_pawns_attacks_black   = brd->pawns_attacks_black;
+            st->saved_knights_attacks_black = brd->knights_attacks_black;
+            st->saved_bishops_attacks_black = brd->bishops_attacks_black;
+            st->saved_rooks_attacks_black   = brd->rooks_attacks_black;
+            st->saved_queens_attacks_black  = brd->queens_attacks_black;
+            st->saved_king_attacks_black    = brd->king_attacks_black;
+            st->saved_all_attacks_black     = brd->all_attacks_black;
+
+            st->attacks_dirty = 1;
+
+            /* st->last_move was executed by BLACK to reach White's node frame */
+            octopssp_update_attack_bitboards_incremental_black(brd, st->last_move, st);
+        }
+    } else {
+        octopssp_update_attack_bitboards_white(brd);
+        octopssp_update_attack_bitboards_black(brd);
+    }
     octopus_board_update_pins(brd, COLOR_WHITE);
     picker->stage = 2;
     picker->froms = 0ULL;
@@ -145,10 +172,35 @@ static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, bo
     picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
 }
 
-static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
     if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st) {
+        if (!st->attacks_dirty) {
+            st->saved_pawns_attacks_white   = brd->pawns_attacks_white;
+            st->saved_knights_attacks_white = brd->knights_attacks_white;
+            st->saved_bishops_attacks_white = brd->bishops_attacks_white;
+            st->saved_rooks_attacks_white   = brd->rooks_attacks_white;
+            st->saved_queens_attacks_white  = brd->queens_attacks_white;
+            st->saved_king_attacks_white    = brd->king_attacks_white;
+            st->saved_all_attacks_white     = brd->all_attacks_white;
+
+            st->saved_pawns_attacks_black   = brd->pawns_attacks_black;
+            st->saved_knights_attacks_black = brd->knights_attacks_black;
+            st->saved_bishops_attacks_black = brd->bishops_attacks_black;
+            st->saved_rooks_attacks_black   = brd->rooks_attacks_black;
+            st->saved_queens_attacks_black  = brd->queens_attacks_black;
+            st->saved_king_attacks_black    = brd->king_attacks_black;
+            st->saved_all_attacks_black     = brd->all_attacks_black;
+
+            st->attacks_dirty = 1;
+
+            /* st->last_move was executed by WHITE to reach Black's node frame */
+            octopssp_update_attack_bitboards_incremental_white(brd, st->last_move, st);
+        }
+    } else {
+        octopssp_update_attack_bitboards_white(brd);
+        octopssp_update_attack_bitboards_black(brd);
+    }
     octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 2;
     picker->froms = 0ULL;
@@ -160,10 +212,35 @@ static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, bo
     picker->generator_bitfield = STAGE2_TACTICAL_MASK & (~brd->generator_bitfield);
 }
 
-static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
     if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st) {
+        if (!st->attacks_dirty) {
+            st->saved_pawns_attacks_white   = brd->pawns_attacks_white;
+            st->saved_knights_attacks_white = brd->knights_attacks_white;
+            st->saved_bishops_attacks_white = brd->bishops_attacks_white;
+            st->saved_rooks_attacks_white   = brd->rooks_attacks_white;
+            st->saved_queens_attacks_white  = brd->queens_attacks_white;
+            st->saved_king_attacks_white    = brd->king_attacks_white;
+            st->saved_all_attacks_white     = brd->all_attacks_white;
+
+            st->saved_pawns_attacks_black   = brd->pawns_attacks_black;
+            st->saved_knights_attacks_black = brd->knights_attacks_black;
+            st->saved_bishops_attacks_black = brd->bishops_attacks_black;
+            st->saved_rooks_attacks_black   = brd->rooks_attacks_black;
+            st->saved_queens_attacks_black  = brd->queens_attacks_black;
+            st->saved_king_attacks_black    = brd->king_attacks_black;
+            st->saved_all_attacks_black     = brd->all_attacks_black;
+
+            st->attacks_dirty = 1;
+
+            /* st->last_move was executed by BLACK to reach White's node frame */
+            octopssp_update_attack_bitboards_incremental_black(brd, st->last_move, st);
+        }
+    } else {
+        octopssp_update_attack_bitboards_white(brd);
+        octopssp_update_attack_bitboards_black(brd);
+    }
     octopus_board_update_pins(brd, COLOR_WHITE);
     picker->stage = 3;
     picker->froms = 0ULL;
@@ -179,10 +256,35 @@ static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, bo
     picker->generator_bitfield = mask;
 }
 
-static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
+static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
     if (!picker || !brd) return;
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st) {
+        if (!st->attacks_dirty) {
+            st->saved_pawns_attacks_white   = brd->pawns_attacks_white;
+            st->saved_knights_attacks_white = brd->knights_attacks_white;
+            st->saved_bishops_attacks_white = brd->bishops_attacks_white;
+            st->saved_rooks_attacks_white   = brd->rooks_attacks_white;
+            st->saved_queens_attacks_white  = brd->queens_attacks_white;
+            st->saved_king_attacks_white    = brd->king_attacks_white;
+            st->saved_all_attacks_white     = brd->all_attacks_white;
+
+            st->saved_pawns_attacks_black   = brd->pawns_attacks_black;
+            st->saved_knights_attacks_black = brd->knights_attacks_black;
+            st->saved_bishops_attacks_black = brd->bishops_attacks_black;
+            st->saved_rooks_attacks_black   = brd->rooks_attacks_black;
+            st->saved_queens_attacks_black  = brd->queens_attacks_black;
+            st->saved_king_attacks_black    = brd->king_attacks_black;
+            st->saved_all_attacks_black     = brd->all_attacks_black;
+
+            st->attacks_dirty = 1;
+
+            /* st->last_move was executed by WHITE to reach Black's node frame */
+            octopssp_update_attack_bitboards_incremental_white(brd, st->last_move, st);
+        }
+    } else {
+        octopssp_update_attack_bitboards_white(brd);
+        octopssp_update_attack_bitboards_black(brd);
+    }
     octopus_board_update_pins(brd, COLOR_BLACK);
     picker->stage = 3;
     picker->froms = 0ULL;
@@ -198,12 +300,12 @@ static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, bo
     picker->generator_bitfield = mask;
 }
 
-static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
-    octopssp_prep_stage2_movegens_white(picker, brd, tt_move);
+static inline void octopssp_prep_stage2_movegens(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
+    octopssp_prep_stage2_movegens_white(picker, brd, st, tt_move);
 }
 
-static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t* brd, uint16_t tt_move) {
-    octopssp_prep_stage3_movegens_white(picker, brd, tt_move);
+static inline void octopssp_prep_stage3_movegens(move_picker_t* picker, board_t* brd, state_info_t* st, uint16_t tt_move) {
+    octopssp_prep_stage3_movegens_white(picker, brd, st, tt_move);
 }
 
 #endif /* OCTOPSSP_MOVEGENS_H */

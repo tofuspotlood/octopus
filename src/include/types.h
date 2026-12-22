@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/types.h - Layer 1: DATATYPES & BOARD STATE FRAME
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/types.h - Layer 1: DATATYPES & BOARD STATE FRAME                    */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #ifndef OCTOPSSP_TYPES_H
 #define OCTOPSSP_TYPES_H
@@ -58,6 +58,26 @@ enum {
     BOUND_LOWER = 2, /* Fail-High (>= beta)  */
     BOUND_EXACT = 3  /* Exact Score          */
 };
+
+/* Standard 16-Bit Packed Move Bitfield Utilities */
+#ifndef PACK_MOVE
+#define PACK_MOVE(from, to, flags)     ((uint16_t)(((uint16_t)(to) & 0x3F) | (((uint16_t)(from) & 0x3F) << 6) | (((uint16_t)(flags) & 0x0F) << 12)))
+#define UNPACK_MOVE_TO(m)    ((uint8_t)((m) & 0x3F))
+#define UNPACK_MOVE_FROM(m)  ((uint8_t)(((m) >> 6) & 0x3F))
+#define UNPACK_MOVE_FLAGS(m) ((uint8_t)(((m) >> 12) & 0x0F))
+#define MOVE_NONE            0x0000U
+
+enum {
+    FLAG_NORMAL           = 0,
+    FLAG_PROMOTION_KNIGHT = 1,
+    FLAG_PROMOTION_BISHOP = 2,
+    FLAG_PROMOTION_ROOK   = 3,
+    FLAG_PROMOTION_QUEEN  = 4,
+    FLAG_EN_PASSANT       = 5,
+    FLAG_CASTLE_SHORT     = 6,
+    FLAG_CASTLE_LONG      = 7
+};
+#endif
 
 /* Forward Declaration of Stack Frame Structure */
 struct state_info;

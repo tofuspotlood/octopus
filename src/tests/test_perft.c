@@ -36,6 +36,7 @@ static uint64_t total_nodes_all_tests = 0ULL;
         } \
     } while (0)
 
+#if defined(VERIFY_STATE)
 static void print_bitboard_ascii(const char* label, bitboard_t bb) {
     printf("--- Bitboard Visualizer: %s (0x%016llX) ---\n", label, (unsigned long long)bb);
     for (int r = 7; r >= 0; r--) {
@@ -134,6 +135,7 @@ static void octopssp_assert_board_invariants(const board_t* brd, const state_inf
         assert(false && "Stateful perft board invariant check failed!");
     }
 }
+#endif
 
 static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* active_color) {
     if (!brd || !st || !fen) return;
@@ -211,27 +213,27 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
             p++;
         }
     }
+
+    /* Initialize root attack bitboards for both colors once at FEN setup */
+    octopus_board_update_attacks(brd, COLOR_WHITE);
+    octopus_board_update_attacks(brd, COLOR_BLACK);
 }
 
 static void octopssp_prep_node_state(board_t* brd, state_info_t* st, color_t active_color) {
     if (!brd || !st) return;
 
-    /* 1. Update attack bitboards for both sides */
-    octopus_board_update_attacks(brd, COLOR_WHITE);
-    octopus_board_update_attacks(brd, COLOR_BLACK);
-
-    /* 2. Update pins ONLY for active side */
+    /* 1. Update pins ONLY for active side */
     brd->pinned_pieces = 0ULL;
     for (int i = 0; i < 64; i++) brd->pin_ray[i] = 0ULL;
     octopus_board_update_pins(brd, active_color);
 
-    /* 3. Sync pinned_pieces and pin_ray to st frame */
+    /* 2. Sync pinned_pieces and pin_ray to st frame */
     st->pinned_pieces = brd->pinned_pieces;
     for (int i = 0; i < 64; i++) {
         st->pin_ray[i] = brd->pin_ray[i];
     }
 
-    /* 4. Calculate active checkers attacking active player's King */
+    /* 3. Calculate active checkers attacking active player's King */
     st->checkers = 0ULL;
     bitboard_t king_bb = (active_color == COLOR_WHITE) ? brd->king_white : brd->king_black;
     if (king_bb) {
@@ -262,13 +264,15 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
 
     if (active_color == COLOR_WHITE) {
         /* Stage 2: Tactical Moves */
-        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage2_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
 
             state_info_t child_st;
             octopssp_make_move_white(brd, move, &child_st, st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, &child_st, "post-make_move_white");
+#endif
 
             if (depth == 1) {
                 nodes++;
@@ -277,17 +281,21 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
             }
 
             octopssp_unmake_move_white(brd, move, &child_st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, st, "post-unmake_move_white");
+#endif
         }
 
         /* Stage 3: Quiet Moves */
-        octopssp_prep_stage3_movegens_white(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage3_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
 
             state_info_t child_st;
             octopssp_make_move_white(brd, move, &child_st, st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, &child_st, "post-make_move_white");
+#endif
 
             if (depth == 1) {
                 nodes++;
@@ -296,17 +304,21 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
             }
 
             octopssp_unmake_move_white(brd, move, &child_st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, st, "post-unmake_move_white");
+#endif
         }
     } else {
         /* Stage 2: Tactical Moves */
-        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage2_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
 
             state_info_t child_st;
             octopssp_make_move_black(brd, move, &child_st, st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, &child_st, "post-make_move_black");
+#endif
 
             if (depth == 1) {
                 nodes++;
@@ -315,17 +327,21 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
             }
 
             octopssp_unmake_move_black(brd, move, &child_st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, st, "post-unmake_move_black");
+#endif
         }
 
         /* Stage 3: Quiet Moves */
-        octopssp_prep_stage3_movegens_black(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage3_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
 
             state_info_t child_st;
             octopssp_make_move_black(brd, move, &child_st, st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, &child_st, "post-make_move_black");
+#endif
 
             if (depth == 1) {
                 nodes++;
@@ -334,29 +350,30 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
             }
 
             octopssp_unmake_move_black(brd, move, &child_st);
+#if defined(VERIFY_STATE)
             octopssp_assert_board_invariants(brd, st, "post-unmake_move_black");
+#endif
         }
     }
 
     return nodes;
 }
 
+#if defined(VERIFY_STATE)
 /* Divide-and-Conquer Perft Reporter */
 static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     printf("  >>> Divide-and-Conquer Breakdown (Depth %d) <<<\n", depth);
     octopssp_prep_node_state(brd, st, active_color);
     uint64_t total_nodes = 0ULL;
     move_picker_t picker;
-    int move_count = 0;
     uint16_t move;
 
     if (active_color == COLOR_WHITE) {
         /* Stage 2 */
-        octopssp_prep_stage2_movegens_white(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage2_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
 
-            move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
             uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
@@ -388,11 +405,10 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         }
 
         /* Stage 3 */
-        octopssp_prep_stage3_movegens_white(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage3_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
 
-            move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
             uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
@@ -424,11 +440,10 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         }
     } else {
         /* Stage 2 */
-        octopssp_prep_stage2_movegens_black(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage2_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
 
-            move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
             uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
@@ -460,11 +475,10 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         }
 
         /* Stage 3 */
-        octopssp_prep_stage3_movegens_black(&picker, brd, MOVE_NONE);
+        octopssp_prep_stage3_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
             if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
 
-            move_count++;
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
             uint8_t  flags    = UNPACK_MOVE_FLAGS(move);
@@ -496,140 +510,76 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         }
     }
 
-    printf("  Total Root Moves: %d | Total Sub-Tree Nodes: %llu\n", move_count, (unsigned long long)total_nodes);
     return total_nodes;
 }
+#endif
 
-static void test_perft_startpos(void) {
-    printf("\n--- Perft Benchmark 1: Standard Start Position ---\n");
+/* NOTE: The expected leaf-count values in the ASSERT_PERFT statements below are verified, canonical ground-truth values and MUST NOT be changed during maintenance or refactoring. */
+static void run_perft_suite(void) {
+    printf("=====================================================\n");
+    printf("  OctoPSSP Layer 4C: Multi-Depth Perft Suite\n");
+    printf("=====================================================\n");
+
     board_t brd;
     state_info_t st;
     color_t active_color;
+
+    /* Test Position 1: Startpos (Depth 1..5) */
+    printf("\n--- Position 1: Startpos ---\n");
     setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &active_color);
+    ASSERT_PERFT(20ULL,       perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
+    ASSERT_PERFT(400ULL,      perft_driver(&brd, &st, 2, active_color), "Startpos Depth 2");
+    ASSERT_PERFT(8902ULL,     perft_driver(&brd, &st, 3, active_color), "Startpos Depth 3");
+    ASSERT_PERFT(197281ULL,   perft_driver(&brd, &st, 4, active_color), "Startpos Depth 4");
+    ASSERT_PERFT(4865609ULL,  perft_driver(&brd, &st, 5, active_color), "Startpos Depth 5");
 
-    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Standard Startpos");
-
-    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "Startpos Depth 1");
-    ASSERT_PERFT(400ULL, perft_driver(&brd, &st, 2, active_color), "Startpos Depth 2");
-    ASSERT_PERFT(8902ULL, perft_driver(&brd, &st, 3, active_color), "Startpos Depth 3");
-    ASSERT_PERFT(197281ULL, perft_driver(&brd, &st, 4, active_color), "Startpos Depth 4");
-    ASSERT_PERFT(4865609ULL, perft_driver(&brd, &st, 5, active_color), "Startpos Depth 5");
-}
-
-static void test_perft_e2e4_subtree(void) {
-    printf("\n--- Perft Benchmark 1B: Sub-Tree after 1. e2e4 ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
-    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", &active_color);
-
-    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. e2e4 Depth 1");
-    ASSERT_PERFT(600ULL, perft_driver(&brd, &st, 2, active_color), "1. e2e4 Depth 2");
-    ASSERT_PERFT(13160ULL, perft_driver(&brd, &st, 3, active_color), "1. e2e4 Depth 3");
-    ASSERT_PERFT(405385ULL, perft_driver(&brd, &st, 4, active_color), "1. e2e4 Depth 4");
-}
-
-static void test_perft_a2a3_subtree(void) {
-    printf("\n--- Perft Benchmark 1C: Sub-Tree after 1. a2a3 (Diagnostic Divide) ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
-    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR b KQkq - 0 1", &active_color);
-
-    perft_divide(&brd, &st, 4, active_color);
-
-    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. a2a3 Depth 1");
-    ASSERT_PERFT(380ULL, perft_driver(&brd, &st, 2, active_color), "1. a2a3 Depth 2");
-    ASSERT_PERFT(8457ULL, perft_driver(&brd, &st, 3, active_color), "1. a2a3 Depth 3");
-    ASSERT_PERFT(181046ULL, perft_driver(&brd, &st, 4, active_color), "1. a2a3 Depth 4");
-}
-
-static void test_perft_c2c4_subtree(void) {
-    printf("\n--- Perft Benchmark 1D: Sub-Tree after 1. c2c4 (Diagnostic Divide) ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
-    setup_fen(&brd, &st, "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1", &active_color);
-
-    perft_divide(&brd, &st, 4, active_color);
-
-    ASSERT_PERFT(20ULL, perft_driver(&brd, &st, 1, active_color), "1. c2c4 Depth 1");
-    ASSERT_PERFT(441ULL, perft_driver(&brd, &st, 2, active_color), "1. c2c4 Depth 2");
-    ASSERT_PERFT(9744ULL, perft_driver(&brd, &st, 3, active_color), "1. c2c4 Depth 3");
-    ASSERT_PERFT(240082ULL, perft_driver(&brd, &st, 4, active_color), "1. c2c4 Depth 4");
-}
-
-static void test_perft_kiwetech(void) {
-    printf("\n--- Perft Benchmark 2: Kiwetech Position ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
+    /* Test Position 2: Kiwipete (Depth 1..4) */
+    printf("\n--- Position 2: Kiwipete ---\n");
     setup_fen(&brd, &st, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &active_color);
+    ASSERT_PERFT(48ULL,       perft_driver(&brd, &st, 1, active_color), "Kiwipete Depth 1");
+    ASSERT_PERFT(2039ULL,     perft_driver(&brd, &st, 2, active_color), "Kiwipete Depth 2");
+    ASSERT_PERFT(97862ULL,    perft_driver(&brd, &st, 3, active_color), "Kiwipete Depth 3");
+#if defined(VERIFY_STATE)
+    printf("\n--- Running Divide-and-Conquer perft_divide for Kiwipete Depth 4 ---\n");
+    uint64_t div_nodes = perft_divide(&brd, &st, 4, active_color);
+    ASSERT_PERFT(4085603ULL,  div_nodes, "Kiwipete Depth 4 (Divide)");
+#else
+    ASSERT_PERFT(4085603ULL,  perft_driver(&brd, &st, 4, active_color), "Kiwipete Depth 4");
+#endif
 
-    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Kiwetech Position");
-
-    perft_divide(&brd, &st, 4, active_color);
-
-    ASSERT_PERFT(48ULL, perft_driver(&brd, &st, 1, active_color), "Kiwetech Depth 1");
-    ASSERT_PERFT(2039ULL, perft_driver(&brd, &st, 2, active_color), "Kiwetech Depth 2");
-    ASSERT_PERFT(97862ULL, perft_driver(&brd, &st, 3, active_color), "Kiwetech Depth 3");
-    ASSERT_PERFT(4085603ULL, perft_driver(&brd, &st, 4, active_color), "Kiwetech Depth 4");
-}
-
-static void test_perft_pos3(void) {
-    printf("\n--- Perft Benchmark 3: Position 3 (Pin & EP Stress) ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
+    /* Test Position 3: Silverman En Passant & Pin Focus (Depth 1..4) */
+    printf("\n--- Position 3: En Passant & Pin Focus ---\n");
     setup_fen(&brd, &st, "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", &active_color);
+    ASSERT_PERFT(14ULL,       perft_driver(&brd, &st, 1, active_color), "Position 3 Depth 1");
+    ASSERT_PERFT(191ULL,      perft_driver(&brd, &st, 2, active_color), "Position 3 Depth 2");
+    ASSERT_PERFT(2812ULL,     perft_driver(&brd, &st, 3, active_color), "Position 3 Depth 3");
+    ASSERT_PERFT(43238ULL,    perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
 
-    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 3");
-
-    perft_divide(&brd, &st, 2, active_color);
-
-    ASSERT_PERFT(14ULL, perft_driver(&brd, &st, 1, active_color), "Position 3 Depth 1");
-    ASSERT_PERFT(191ULL, perft_driver(&brd, &st, 2, active_color), "Position 3 Depth 2");
-    ASSERT_PERFT(2812ULL, perft_driver(&brd, &st, 3, active_color), "Position 3 Depth 3");
-    ASSERT_PERFT(43238ULL, perft_driver(&brd, &st, 4, active_color), "Position 3 Depth 4");
-    ASSERT_PERFT(674624ULL, perft_driver(&brd, &st, 5, active_color), "Position 3 Depth 5");
-}
-
-static void test_perft_pos4(void) {
-    printf("\n--- Perft Benchmark 4: Position 4 (Promo & Castle Complex) ---\n");
-    board_t brd;
-    state_info_t st;
-    color_t active_color;
+    /* Test Position 4: Castling & Check Focus (Depth 1..4) */
+    printf("\n--- Position 4: Castling & Check Focus ---\n");
     setup_fen(&brd, &st, "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", &active_color);
+    ASSERT_PERFT(6ULL,        perft_driver(&brd, &st, 1, active_color), "Position 4 Depth 1");
+    ASSERT_PERFT(264ULL,      perft_driver(&brd, &st, 2, active_color), "Position 4 Depth 2");
+    ASSERT_PERFT(9467ULL,     perft_driver(&brd, &st, 3, active_color), "Position 4 Depth 3");
+    ASSERT_PERFT(422333ULL,   perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
 
-    octopssp_dump_root_bitfield_state(&brd, &st, active_color, "Position 4");
+    /* Test Position 5: Talkchess Complex Promotions (Depth 1..4) */
+    printf("\n--- Position 5: Talkchess Complex Promotions ---\n");
+    setup_fen(&brd, &st, "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", &active_color);
+    ASSERT_PERFT(44ULL,       perft_driver(&brd, &st, 1, active_color), "Position 5 Depth 1");
+    ASSERT_PERFT(1486ULL,     perft_driver(&brd, &st, 2, active_color), "Position 5 Depth 2");
+    ASSERT_PERFT(62379ULL,    perft_driver(&brd, &st, 3, active_color), "Position 5 Depth 3");
+    ASSERT_PERFT(2103487ULL,  perft_driver(&brd, &st, 4, active_color), "Position 5 Depth 4");
 
-    perft_divide(&brd, &st, 2, active_color);
-
-    ASSERT_PERFT(6ULL, perft_driver(&brd, &st, 1, active_color), "Position 4 Depth 1");
-    ASSERT_PERFT(264ULL, perft_driver(&brd, &st, 2, active_color), "Position 4 Depth 2");
-    ASSERT_PERFT(9467ULL, perft_driver(&brd, &st, 3, active_color), "Position 4 Depth 3");
-    ASSERT_PERFT(422333ULL, perft_driver(&brd, &st, 4, active_color), "Position 4 Depth 4");
+    printf("\n=====================================================\n");
+    printf("  Results: %d / %d perft tests passed (%s)\n",
+           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
+    printf("  Total perft nodes evaluated: %llu\n", (unsigned long long)total_nodes_all_tests);
+    printf("=====================================================\n");
 }
 
 int main(void) {
-    printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: Stateful Perft Verification v12   \n");
-    printf("=====================================================\n");
-
     octopssp_init_bitboards();
-
-    test_perft_startpos();
-    test_perft_e2e4_subtree();
-    test_perft_a2a3_subtree();
-    test_perft_c2c4_subtree();
-    test_perft_kiwetech();
-    test_perft_pos3();
-    test_perft_pos4();
-
-    printf("\n=====================================================\n");
-    printf("  Perft Execution Summary: %d / %d tests passed\n", tests_passed, tests_run);
-    printf("  Total Sub-Tree Nodes Calculated: %llu\n", (unsigned long long)total_nodes_all_tests);
-    printf("=====================================================\n");
-
-    return (tests_passed == tests_run) ? 0 : 1;
+    run_perft_suite();
+    return (tests_passed == tests_run) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

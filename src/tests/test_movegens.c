@@ -73,10 +73,12 @@ static void test_stage2_initialization(void) {
     board_t brd;
     octopus_board_clear(&brd);
     brd.generator_bitfield = 0ULL;
+    state_info_t st;
+    octopssp_state_init(&st);
 
     move_picker_t picker;
     memset(&picker, 0, sizeof(picker));
-    octopssp_prep_stage2_movegens(&picker, &brd, MOVE_NONE);
+    octopssp_prep_stage2_movegens(&picker, &brd, &st, MOVE_NONE);
 
     ASSERT_TEST(picker.stage == 2, "octopssp_prep_stage2_movegens sets stage to 2");
     ASSERT_TEST(picker.generator_bitfield == STAGE2_TACTICAL_MASK, "octopssp_prep_stage2_movegens activates Stage 2 tactical bitmask (Indices 0..37)");
@@ -92,10 +94,12 @@ static void test_stage3_initialization(void) {
     octopus_board_clear(&brd);
     brd.pawns_white = PAWN_START_RANK_white;
     brd.generator_bitfield = 0ULL;
+    state_info_t st;
+    octopssp_state_init(&st);
 
     move_picker_t picker;
     memset(&picker, 0, sizeof(picker));
-    octopssp_prep_stage3_movegens(&picker, &brd, MOVE_NONE);
+    octopssp_prep_stage3_movegens(&picker, &brd, &st, MOVE_NONE);
 
     ASSERT_TEST(picker.stage == 3, "octopssp_prep_stage3_movegens sets stage to 3");
     ASSERT_TEST(picker.generator_bitfield == STAGE3_QUIET_MASK, "octopssp_prep_stage3_movegens activates Stage 3 quiet bitmask (Indices 38..63)");
@@ -104,7 +108,7 @@ static void test_stage3_initialization(void) {
     octopus_board_clear(&brd);
     brd.generator_bitfield = 0ULL;
     memset(&picker, 0, sizeof(picker));
-    octopssp_prep_stage3_movegens(&picker, &brd, MOVE_NONE);
+    octopssp_prep_stage3_movegens(&picker, &brd, &st, MOVE_NONE);
     ASSERT_TEST(picker.generator_bitfield == (STAGE3_QUIET_MASK & ~DOUBLE_PAWN_PUSH_MASK), "octopssp_prep_stage3_movegens prunes double pawn push bits when no start rank pawns exist");
 }
 
@@ -118,15 +122,17 @@ static void test_bitfield_exclusion_masking(void) {
     octopus_board_clear(&brd);
     brd.pawns_white = PAWN_START_RANK_white;
     brd.generator_bitfield = (1ULL << 5) | (1ULL << 45); /* Mask out generators 5 and 45 */
+    state_info_t st;
+    octopssp_state_init(&st);
 
     move_picker_t picker_s2;
     memset(&picker_s2, 0, sizeof(picker_s2));
-    octopssp_prep_stage2_movegens(&picker_s2, &brd, MOVE_NONE);
+    octopssp_prep_stage2_movegens(&picker_s2, &brd, &st, MOVE_NONE);
     ASSERT_TEST((picker_s2.generator_bitfield & (1ULL << 5)) == 0ULL, "Stage 2 masks out already-executed generator bit 5");
 
     move_picker_t picker_s3;
     memset(&picker_s3, 0, sizeof(picker_s3));
-    octopssp_prep_stage3_movegens(&picker_s3, &brd, MOVE_NONE);
+    octopssp_prep_stage3_movegens(&picker_s3, &brd, &st, MOVE_NONE);
     ASSERT_TEST((picker_s3.generator_bitfield & (1ULL << 45)) == 0ULL, "Stage 3 masks out already-executed generator bit 45");
 }
 
@@ -140,17 +146,19 @@ static void test_stage_mask_isolation(void) {
     octopus_board_clear(&brd);
     brd.pawns_white = PAWN_START_RANK_white;
     brd.generator_bitfield = 0ULL;
+    state_info_t st;
+    octopssp_state_init(&st);
 
     move_picker_t picker_tactic;
     memset(&picker_tactic, 0, sizeof(picker_tactic));
-    octopssp_prep_stage2_movegens(&picker_tactic, &brd, MOVE_NONE);
+    octopssp_prep_stage2_movegens(&picker_tactic, &brd, &st, MOVE_NONE);
 
     ASSERT_TEST((picker_tactic.generator_bitfield & STAGE3_QUIET_MASK) == 0ULL, "Stage 2 bitfield has 0 overlap with STAGE3_QUIET_MASK");
     ASSERT_TEST((picker_tactic.generator_bitfield & ~STAGE2_TACTICAL_MASK) == 0ULL, "Stage 2 bitfield contains strictly tactical generators (0..37)");
 
     move_picker_t picker_quiet;
     memset(&picker_quiet, 0, sizeof(picker_quiet));
-    octopssp_prep_stage3_movegens(&picker_quiet, &brd, MOVE_NONE);
+    octopssp_prep_stage3_movegens(&picker_quiet, &brd, &st, MOVE_NONE);
 
     ASSERT_TEST((picker_quiet.generator_bitfield & STAGE2_TACTICAL_MASK) == 0ULL, "Stage 3 bitfield has 0 overlap with STAGE2_TACTICAL_MASK");
     ASSERT_TEST((picker_quiet.generator_bitfield & ~STAGE3_QUIET_MASK) == 0ULL, "Stage 3 bitfield contains strictly quiet generators (38..63)");

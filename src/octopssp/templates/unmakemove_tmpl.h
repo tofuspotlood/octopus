@@ -93,25 +93,40 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
     brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
 
     if (flags == FLAG_EN_PASSANT) {
-        /* cap_sq handled in Section 3; update from_sq and to_sq here */
         brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     } else if (st->captured_piece != PIECE_TYPE_NONE) {
-        /* Standard Capture Reversal: from_sq (0->1), to_sq (1->1, net 0 change at to_sq) */
         brd->file_pieces ^= file_lomask[from_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq];
     } else {
-        /* Quiet Move Reversal: from_sq (0->1), to_sq (1->0) */
         brd->file_pieces ^= file_lomask[from_sq] ^ file_lomask[to_sq];
         brd->a1h8_pieces ^= a1h8_lomask[from_sq] ^ a1h8_lomask[to_sq];
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     }
 
     /* 6. Attack Bitboard & Pin Synchronization for Restored Board State */
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st && st->attacks_dirty) {
+        brd->pawns_attacks_white   = st->saved_pawns_attacks_white;
+        brd->knights_attacks_white = st->saved_knights_attacks_white;
+        brd->bishops_attacks_white = st->saved_bishops_attacks_white;
+        brd->rooks_attacks_white   = st->saved_rooks_attacks_white;
+        brd->queens_attacks_white  = st->saved_queens_attacks_white;
+        brd->king_attacks_white    = st->saved_king_attacks_white;
+        brd->all_attacks_white     = st->saved_all_attacks_white;
+
+        brd->pawns_attacks_black   = st->saved_pawns_attacks_black;
+        brd->knights_attacks_black = st->saved_knights_attacks_black;
+        brd->bishops_attacks_black = st->saved_bishops_attacks_black;
+        brd->rooks_attacks_black   = st->saved_rooks_attacks_black;
+        brd->queens_attacks_black  = st->saved_queens_attacks_black;
+        brd->king_attacks_black    = st->saved_king_attacks_black;
+        brd->all_attacks_black     = st->saved_all_attacks_black;
+    } else {
+        octopssp_update_attack_bitboards_white(brd);
+        octopssp_update_attack_bitboards_black(brd);
+    }
 
     if (st) {
         brd->pinned_pieces = st->pinned_pieces;
