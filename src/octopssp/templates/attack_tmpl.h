@@ -31,8 +31,8 @@ static inline void PLAYER(octopssp_update_knight_attacks)(board_t* brd) {
 }
 
 static inline void PLAYER(octopssp_update_king_attacks)(board_t* brd) {
-    bitboard_t king_bb = brd->PLAYER(king);
-    brd->PLAYER(king_attacks) = king_bb ? king_attacks[octopssp_tzcnt_u64(king_bb)] : 0ULL;
+    /* Layer 4 Invariant 4: Exactly one king per side (popcount == 1). Zero-branching lookup. */
+    brd->PLAYER(king_attacks) = king_attacks[octopssp_tzcnt_u64(brd->PLAYER(king))];
 }
 
 static inline void PLAYER(octopssp_update_bishop_attacks)(board_t* brd) {
@@ -41,12 +41,18 @@ static inline void PLAYER(octopssp_update_bishop_attacks)(board_t* brd) {
         brd->PLAYER(bishops_attacks) = 0ULL;
         return;
     }
-    bitboard_t att = 0ULL;
-    while (bishops) {
+    uint32_t sq1 = octopssp_tzcnt_u64(bishops);
+    bishops = octopssp_blsr_u64(bishops);
+    if (!bishops) {
+        brd->PLAYER(bishops_attacks) = bishop_attacks(sq1, brd);
+        return;
+    }
+    bitboard_t att = bishop_attacks(sq1, brd);
+    do {
         uint32_t sq = octopssp_tzcnt_u64(bishops);
         att |= bishop_attacks(sq, brd);
         bishops = octopssp_blsr_u64(bishops);
-    }
+    } while (bishops);
     brd->PLAYER(bishops_attacks) = att;
 }
 
@@ -56,12 +62,18 @@ static inline void PLAYER(octopssp_update_rook_attacks)(board_t* brd) {
         brd->PLAYER(rooks_attacks) = 0ULL;
         return;
     }
-    bitboard_t att = 0ULL;
-    while (rooks) {
+    uint32_t sq1 = octopssp_tzcnt_u64(rooks);
+    rooks = octopssp_blsr_u64(rooks);
+    if (!rooks) {
+        brd->PLAYER(rooks_attacks) = rook_attacks(sq1, brd);
+        return;
+    }
+    bitboard_t att = rook_attacks(sq1, brd);
+    do {
         uint32_t sq = octopssp_tzcnt_u64(rooks);
         att |= rook_attacks(sq, brd);
         rooks = octopssp_blsr_u64(rooks);
-    }
+    } while (rooks);
     brd->PLAYER(rooks_attacks) = att;
 }
 
@@ -71,12 +83,18 @@ static inline void PLAYER(octopssp_update_queen_attacks)(board_t* brd) {
         brd->PLAYER(queens_attacks) = 0ULL;
         return;
     }
-    bitboard_t att = 0ULL;
-    while (queens) {
+    uint32_t sq1 = octopssp_tzcnt_u64(queens);
+    queens = octopssp_blsr_u64(queens);
+    if (!queens) {
+        brd->PLAYER(queens_attacks) = queen_attacks(sq1, brd);
+        return;
+    }
+    bitboard_t att = queen_attacks(sq1, brd);
+    do {
         uint32_t sq = octopssp_tzcnt_u64(queens);
         att |= queen_attacks(sq, brd);
         queens = octopssp_blsr_u64(queens);
-    }
+    } while (queens);
     brd->PLAYER(queens_attacks) = att;
 }
 
@@ -120,69 +138,100 @@ static inline void PLAYER(octopssp_update_attack_bitboards_incremental)(board_t*
         return;
     }
 
+    uint32_t from_sq = UNPACK_MOVE_FROM(move);
+    uint32_t to_sq   = UNPACK_MOVE_TO(move);
+    bitboard_t move_sq_bb = (1ULL << from_sq) | (1ULL << to_sq);
+
     piece_type_t moving_piece = st->dirty_log.piece[0];
 
-    /* 1. Update Friendly Moving Piece Attack Bitboard */
-    switch (moving_piece) {
-        case PIECE_TYPE_PAWN:
-            PLAYER(octopssp_update_pawn_attacks)(brd);
-            break;
-        case PIECE_TYPE_KNIGHT:
+    /* ----------------------------------------------------------------- */
+    /* 1. FRIENDLY MOVING PIECE ATTACK UPDATE                             */
+    /* (Pawn Fast-Path + Hierarchical Binary Decision Tree)             */
+    /* ----------------------------------------------------------------- */
+    if (moving_piece == PIECE_TYPE_PAWN) {
+        PLAYER(octopssp_update_pawn_attacks)(brd);
+    } else if (moving_piece <= PIECE_TYPE_BISHOP) {
+        if (moving_piece == PIECE_TYPE_KNIGHT) {
             PLAYER(octopssp_update_knight_attacks)(brd);
-            break;
-        case PIECE_TYPE_KING:
-            PLAYER(octopssp_update_king_attacks)(brd);
-            break;
-        case PIECE_TYPE_BISHOP:
+        } else {
             PLAYER(octopssp_update_bishop_attacks)(brd);
-            break;
-        case PIECE_TYPE_ROOK:
+        }
+    } else {
+        if (moving_piece == PIECE_TYPE_ROOK) {
             PLAYER(octopssp_update_rook_attacks)(brd);
-            break;
-        case PIECE_TYPE_QUEEN:
+        } else if (moving_piece == PIECE_TYPE_QUEEN) {
             PLAYER(octopssp_update_queen_attacks)(brd);
-            break;
-        default:
+        } else if (moving_piece == PIECE_TYPE_KING) {
+            PLAYER(octopssp_update_king_attacks)(brd);
+        } else {
             PLAYER(octopssp_update_attack_bitboards)(brd);
-            break;
-    }
-
-    /* 2. Re-evaluate Friendly & Opponent Sliders on Occupancy Change */
-    if (brd->PLAYER(bishops)) PLAYER(octopssp_update_bishop_attacks)(brd);
-    if (brd->PLAYER(rooks))   PLAYER(octopssp_update_rook_attacks)(brd);
-    if (brd->PLAYER(queens))  PLAYER(octopssp_update_queen_attacks)(brd);
-
-    if (brd->OPPONENT(bishops)) OPPONENT(octopssp_update_bishop_attacks)(brd);
-    if (brd->OPPONENT(rooks))   OPPONENT(octopssp_update_rook_attacks)(brd);
-    if (brd->OPPONENT(queens))  OPPONENT(octopssp_update_queen_attacks)(brd);
-
-    /* 3. Opponent Attack Mask Removal on Capture */
-    if (st->captured_piece != PIECE_TYPE_NONE) {
-        switch (st->captured_piece) {
-            case PIECE_TYPE_PAWN:
-                OPPONENT(octopssp_update_pawn_attacks)(brd);
-                break;
-            case PIECE_TYPE_KNIGHT:
-                OPPONENT(octopssp_update_knight_attacks)(brd);
-                break;
-            case PIECE_TYPE_BISHOP:
-                OPPONENT(octopssp_update_bishop_attacks)(brd);
-                break;
-            case PIECE_TYPE_ROOK:
-                OPPONENT(octopssp_update_rook_attacks)(brd);
-                break;
-            case PIECE_TYPE_QUEEN:
-                OPPONENT(octopssp_update_queen_attacks)(brd);
-                break;
-            default:
-                OPPONENT(octopssp_update_attack_bitboards)(brd);
-                break;
         }
     }
 
-    /* 4. Re-aggregate Friendly & Opponent Attacks */
+    /* ----------------------------------------------------------------- */
+    /* 2. SELECTIVE FRIENDLY SLIDER RE-EVALUATION                        */
+    /* ----------------------------------------------------------------- */
+    if (moving_piece != PIECE_TYPE_BISHOP && brd->PLAYER(bishops) && (move_sq_bb & brd->PLAYER(bishops_attacks))) {
+        PLAYER(octopssp_update_bishop_attacks)(brd);
+    }
+    if (moving_piece != PIECE_TYPE_ROOK && brd->PLAYER(rooks) && (move_sq_bb & brd->PLAYER(rooks_attacks))) {
+        PLAYER(octopssp_update_rook_attacks)(brd);
+    }
+    if (moving_piece != PIECE_TYPE_QUEEN && brd->PLAYER(queens) && (move_sq_bb & brd->PLAYER(queens_attacks))) {
+        PLAYER(octopssp_update_queen_attacks)(brd);
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* 3. SELECTIVE OPPONENT SLIDER RE-EVALUATION                        */
+    /* (Tracks opponent_dirty to avoid redundant re-aggregations)        */
+    /* ----------------------------------------------------------------- */
+    bool opponent_dirty = false;
+    piece_type_t captured = st->captured_piece;
+
+    if (captured != PIECE_TYPE_BISHOP && brd->OPPONENT(bishops) && (move_sq_bb & brd->OPPONENT(bishops_attacks))) {
+        OPPONENT(octopssp_update_bishop_attacks)(brd);
+        opponent_dirty = true;
+    }
+    if (captured != PIECE_TYPE_ROOK && brd->OPPONENT(rooks) && (move_sq_bb & brd->OPPONENT(rooks_attacks))) {
+        OPPONENT(octopssp_update_rook_attacks)(brd);
+        opponent_dirty = true;
+    }
+    if (captured != PIECE_TYPE_QUEEN && brd->OPPONENT(queens) && (move_sq_bb & brd->OPPONENT(queens_attacks))) {
+        OPPONENT(octopssp_update_queen_attacks)(brd);
+        opponent_dirty = true;
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* 4. OPPONENT ATTACK MASK REMOVAL ON CAPTURE                        */
+    /* ----------------------------------------------------------------- */
+    if (captured != PIECE_TYPE_NONE) {
+        opponent_dirty = true;
+        if (captured == PIECE_TYPE_PAWN) {
+            OPPONENT(octopssp_update_pawn_attacks)(brd);
+        } else if (captured <= PIECE_TYPE_BISHOP) {
+            if (captured == PIECE_TYPE_KNIGHT) {
+                OPPONENT(octopssp_update_knight_attacks)(brd);
+            } else {
+                OPPONENT(octopssp_update_bishop_attacks)(brd);
+            }
+        } else {
+            if (captured == PIECE_TYPE_ROOK) {
+                OPPONENT(octopssp_update_rook_attacks)(brd);
+            } else if (captured == PIECE_TYPE_QUEEN) {
+                OPPONENT(octopssp_update_queen_attacks)(brd);
+            } else {
+                OPPONENT(octopssp_update_attack_bitboards)(brd);
+            }
+        }
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* 5. RE-AGGREGATE ATTACKS (Opponent skipped if untouched)            */
+    /* ----------------------------------------------------------------- */
     PLAYER(octopssp_reaggregate_all_attacks)(brd);
-    OPPONENT(octopssp_reaggregate_all_attacks)(brd);
+    if (opponent_dirty) {
+        OPPONENT(octopssp_reaggregate_all_attacks)(brd);
+    }
 }
 
 /* Friendly Attacks Excluding Current Moving Piece */
