@@ -1,73 +1,67 @@
-# AGENTS.md — Repository Guardrails & Operating Constraints for AI Coding Agents
+# AGENTS.md — Repository Guardrails & Engineering Directives
 
-> **Project:** Octopus Chess Engine / OctoPSSP Search Kernel  
-> **Target Architecture:** AMD Zen 5 (`-march=znver5` / `-march=znver4`)  
-> **Language Standard:** Plain C11 (`-std=c11`)  
-> **Policy Enforcement:** Strict Immutability & Zero Non-Consented Refactoring
+## Executive Overview
+This document serves as the authoritative, binding directive for all human developers and AI coding agents working on the **Octopus Ecosystem / OctoPSSP Search Kernel**. All structural invariants, coding conventions, layer boundaries, and workflow audit rules defined herein MUST be followed strictly without exception.
 
 ---
 
-## ⚠️ ABSOLUTE PRIMARY DIRECTIVE: NO UNSOLICITED REFACTORING
+## 1. Naming & Terminology Standards
 
-**ALL AI CODING AGENTS (Aider, Cursor, Claude Code, Qwen, etc.) OPERATING IN THIS REPOSITORY MUST ADHERE TO THIS RULE WITHOUT EXCEPTION:**
-
-> **DO NOT MAKE ANY CHANGES TO ANY FILE UNLESS EXPRESSLY INSTRUCTED TO DO SO IN THE CURRENT USER PROMPT OR TASK DIRECTIVE.**
-
-- **Zero Unsolicited Edits:** Never modify, refactor, clean up, reformat, rename, relocate, or delete any file, function, variable, or comment that was not explicitly requested for modification.
-- **Strict Scope Boundaries:** When given a specific task on target file(s) (e.g., editing `bitboards.c`), touch **ONLY** those specific target file(s). Do not touch headers, Makefile, types, specs, tests, or adjacent translation units unless explicitly directed.
-- **No Defensive "Fixes" Outside Scope:** If an agent notices potential style issues, unused variables, or alternative design implementations in unassigned files, it **MUST NOT** attempt to fix or refactor them automatically. Report observations to the user in chat instead.
+### Project & Subsystem Naming
+* **OctoPSSP**: An acronym for *Octo (8-way) Perspective Split Staged Probing*, mirroring the architecture of the core search kernel. When appropriate in context, *Probing* may be referred to as *PVS*.
+* **Perspective Split**: The canonical term describing color-segregated compile-time preprocessor expansion. Deprecated terms such as *parallel split-staged*, *color partitioning*, or *color segregation* MUST NOT be used in code or documentation.
 
 ---
 
-## 🏛️ ARCHITECTURAL & MICROARCHITECTURAL INVARIANTS
+## 2. C11 Code Formatting & Style Standards
 
-Every C source and header file in this codebase adheres to strict performance invariants tailored for instruction cache locality (L1i) and branch predictor stability on AMD Zen 5 hardware. Coding agents MUST preserve these invariants:
-
-1. **Strict C11 Standard (`-std=c11`)**:
-   - No C++ abstractions, classes, templates, STL containers, RTTI, or exceptions.
-   - Use standard C11 types (`stdint.h`, `stdbool.h`) and alignment specifiers (`alignas(64)`).
-
-2. **Compile-Time Color Specialization (Zero Runtime Branching)**:
-   - **No side-to-move runtime conditional branching (`if (side == COLOR_WHITE)`) inside hot search or move generator routines.**
-   - All color-dependent logic must be implemented via perspective-split functions (e.g., `_white` and `_black` suffixes).
-   - Use the preprocessor macro DSL (`macro_utils.h`) and file re-inclusion pattern (`#include "pinrays.h"`, `#define PLAYER_COLOR ...`) to emit specialized routines without code duplication.
-
-3. **Strict Memory Alignment & Cache Locality**:
-   - Global bitboard lookup tables, attack arrays, shift/mask tables, and transposition table buckets must be **64-byte cache-line aligned** using `alignas(64)`.
-   - No dynamic memory allocation (`malloc`/`free`) during search, move generation, or evaluation. All memory must be pre-allocated or stack-allocated within fixed frame structures (`state_info_t`).
-
-4. **Hardware Intrinsic Primitives & Suffix Naming**:
-   - Hardware intrinsics must be wrapped with the strict `octopssp_` prefix and explicit type/width suffixes (e.g., `octopssp_tzcnt_u64`, `octopssp_blsr_u64`, `octopssp_popcount_u64`, `octopssp_bitcount_u64`, `octopssp_bsf_u64`).
-   - Bitboard slicing operations MUST use the precomputed zero-arithmetic line slicing macros (`RANK_VECTOR`, `FILE_VECTOR`, `A1H8_VECTOR`, `A8H1_VECTOR`) and branchless attack lookups (`GET_ROOK_ATTACKS`, `GET_BISHOP_ATTACKS`, `GET_QUEEN_ATTACKS`).
+* **Identifier Syntax**: All types, variables, functions, constants, macros, and enum fields MUST strictly use `snake_case` (e.g., `octopssp_make_move`, `board_t`, `state_info_t`). `camelCase` and `PascalCase` are prohibited.
+* **Include Path Flatness**: Header and template includes MUST NOT contain relative folder paths (e.g., use `#include "types.h"` rather than `#include "../types.h"` or `#include "octopssp/include/types.h"`). Include directories are managed by the build system.
+* **Template Suffix Standardization**: All template headers under `src/octopssp/templates/` MUST use the `_tmpl.h` suffix (e.g., `makemove_tmpl.h`, `unmakemove_tmpl.h`). Deprecated `_impl.h` suffixes MUST NOT be used.
+* **String Management**: Raw plain-text literals MUST NOT be embedded directly in engine code. Follow the string management framework as defined in the *String Management Overview* specification. (Unit test suites and offline tools are exempt).
 
 ---
 
-## 🛠️ AGENT OPERATING PROTOCOL (AIDER / CURSOR SPECIFICS)
+## 3. Core Architectural Contracts & Layer Boundaries
 
-When an AI coding agent is executed within this workspace, it must operate according to the following file-handling workflow:
+### Layer 4 Pure State Machine Contract
+* **Strict Legal Board Position Invariant**: `octopssp_make_move` and `octopssp_unmake_move` MUST strictly receive 100% legal input board positions.
+* **Generalized Parameter & Pre-Condition Contract (Zero Critical-Path Bounds-Checking)**: Layer 4 functions serve as the raw computational engine of OctoPSSP (the F1 engine driving the search kernel). To maintain maximum execution throughput, Layer 4 MUST NOT perform parameter validation, bounds-checking, or sanity checks along its critical path. Layer 4 routines operate strictly on the guarantee that all input arguments—including scalar parameters, pointers to structures, `board_t` instances, and PACKED move bitfields (e.g., `from` and `to` square indices)—have been explicitly verified for structural correctness, domain validity, and completeness by caller layers *before* `octopssp_make_move` (or any Layer 4 routine) is invoked. Specifically, PACKED move square indices MUST map strictly to valid 0–63 board squares prior to entry, eliminating unnecessary conditional branching and bounds checks on Layer 4's critical path.
+* **Zero Legality Logic in Layer 4**: `makemove_tmpl.h`, `unmakemove_tmpl.h`, and `moves.c` are restricted exclusively to executing pure bitboard state transitions (XOR updates, rotated line-slicing maps, Zobrist updates, castling rights mask updates, and NNUE `dirty_log` entries).
+* **Prohibited Constructs in Layer 4**: `makemove_tmpl.h` MUST NOT contain check validations, pin ray calculations, King attack checks, or King capture handlers.
+* **Layer 4 Freeze Rule**: If Layer 4 passes 100% of its dedicated unit test suite (`test_moves.c`, `test_bitboards.c`), Layer 4 source files are **FROZEN**. Any perft or search failure MUST be diagnosed and resolved in the caller code (`test_perft.c` or Layer 5/6 search dispatch), NEVER by modifying Layer 4.
+* **Static Verification Gate**: Before proposing any modification to Layer 4, the following check MUST return zero matches:
+  ```bash
+  grep -E "leaves_king_in_check|in_check|checkers|king_attacks|PIECE_TYPE_KING" src/octopssp/templates/makemove_tmpl.h
+  ```
 
-### 1. File Access Segregation (`/read` vs `/add`)
-- **Read-Only Context (`/read`)**: Architectural specifications (`architecture_overview.md`, `LAYER*.md`), layer headers (`types.h`, `bitboards.h`), macro templates (`macro_utils.h`), and reference documents must be opened as **READ-ONLY**. The agent must NEVER attempt to edit files opened via read-only context.
-- **Write Targets (`/add`)**: Only the specific implementation translation unit(s) assigned for the current step (e.g., `src/octopssp/bitboards.c`) may be added as editable files.
+### Layer 6 Search Function Invariant
+* Main search functions (including `mtd_search`) MUST strictly be passed legal board positions to avoid recursive legality checking overhead.
 
-### 2. Header Contract Compliance
-- Headers (`types.h`, `bitboards.h`, etc.) define immutable structural contracts.
-- Coding agents MUST NOT alter struct definitions, data types, function prototypes, or macro signatures in header files to make an implementation script compile easier. Fix the implementation script to conform to the header contract, not vice-versa.
-
-### 3. Git & Build Discipline
-- **No Unsanctioned Git Commands:** Coding agents must not execute destructive git commands (`git reset`, `git clean`, `git checkout .`, `git rebase`).
-- **No Unnecessary Dependency Additions:** Do not introduce external libraries, third-party C headers, or non-standard build flags without explicit user approval.
-- **Clean Diff Output:** Ensure generated code matches existing formatting, indentation (4 spaces), and code structure. Do not churn code formatting on untouched lines.
+### Zobrist Table Contract
+* The Zobrist key structure strictly contains **792** unique 64-bit keys (due to perspective split eliminating side-to-move key requirement). References to 793 keys are incorrect.
 
 ---
 
-## 📌 SUMMARY FOR CODING AGENTS
+## 4. SHA-256 Workflow & Traceability Protocol
 
-```text
-+-----------------------------------------------------------------------+
-|  IF IT IS NOT EXPLICITLY ASKED FOR IN THE PROMPT -> DO NOT TOUCH IT!  |
-|  IF A HEADER/SPEC IS READ-ONLY -> DO NOT MODIFY IT!                   |
-|  IF A ROUTINE IS IN HOT SEARCH -> NO RUNTIME BRANCHING (USE DSL)!    |
-|  PRESERVE 64-BYTE ALIGNMENT & C11 HARDWARE INTRINSIC INVARIANTS!      |
-+-----------------------------------------------------------------------+
-```
+All development, artifact generation, and CI/CD audit flows MUST strictly adhere to the **`sha256_workflow_protocol.md`** specification:
+
+### Makefile Clean Target Hashing
+* GNU Make `clean` target automatically computes SHA-256 checksums across all `.c` and `.h` files under `src/` and `tests/` before clearing build directories.
+
+### Studio Artifact Pre-Flight Verification
+* Whenever a source file, header, script, or documentation file is placed into the Studio panel (`/workspace/out/`):
+  1. The author/agent MUST compute its 64-character SHA-256 digest (`sha256sum <path>`).
+  2. The digest MUST be posted directly in the chat notification alongside the artifact upload.
+  3. **Tool-Execution Prerequisite**: An agent MUST NEVER state or predict a SHA-256 checksum from memory or context. Prior to outputting any hash in chat, the agent MUST execute `sha256sum` via sandbox tool call (`execute_command`) in that exact turn and copy the stdout verbatim. Stating a SHA-256 digest without active tool execution in the same turn is an explicit protocol violation.
+* Maintenance tasks MUST verify a **three-point parity match**:
+  $$\text{Chat Post Digest} \equiv \text{Downloaded Local File Digest} \equiv \text{Make Clean Log Digest}$$
+
+---
+
+## 5. Differential Debugging & Non-Speculation Directive
+
+* **No Speculative Patching**: When perft node counts diverge or state assertions fire, agents MUST NOT guess or invent ad-hoc legality conditions.
+* **Root-Branch Divide Diffing**: Perft discrepancies MUST be isolated by diffing the 48 root-move `perft_divide` node counts against canonical Stockfish tables to locate the exact branch divergence.
+* **Deterministic Oracle Testing**: Higher layers (e.g., Layer 5 NNUE accumulators) MUST be verified using standalone differential fuzzers comparing incremental updates against full recomputation from scratch.

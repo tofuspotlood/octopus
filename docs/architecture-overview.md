@@ -189,7 +189,7 @@ Move generation coordinates across three data structures within the stack-alloca
 #### The 4-Stage Move Filtering Pipeline:
 * **Stage 1 (PVS / PV Candidate Zone):** Evaluates d >= 1 mainline nodes. Probes hash moves from TT/QTT, Killer slots, and History heuristics. The primary PV candidate move is searched first under the active zero-window.
 * **Stage 2 (Tactical Captures & Promotions):** Dispatches atomic capture and promotion generators (indices 0..40) filtered by Static Exchange Evaluation (`see_ge<C>(pos, move, 0)`).
-* **Stage 3 (Quiet Pushes & Piece Steps):** Dispatches atomic quiet generators (indices 41..62) for non-captring pawn pushes and piece steps, deduplicating moves previously evaluated in Stage 1.
+* **Stage 3 (Quiet Pushes & Piece Steps):** Dispatches atomic quiet generators (indices 41..62) for non-capturing pawn pushes and piece steps, deduplicating moves previously evaluated in Stage 1.
 * **Stage 4 (Quiescence & Evasions):** Triggered when d <= 0 or `in_check == true`. Generates dedicated check evasions or stand-pat captures filtered by SEE.
 
 ---
@@ -272,7 +272,7 @@ Driven by **Parallel Split-Staged MTD(f)**, converging on exact minimax scores t
 
 #### UCI Protocol & Stage 0 Gateway (`src/uci/uci.h` / `.c`):
 Runs an asynchronous stdin reader thread. Evaluates **Stage 0 skip conditions** inside `uci.c` prior to invoking the search kernel:
-* **Skip Conditions:** `own_book == false`, `game_ply > book_depth`, root position `in_check == true`, or explicit earch constraints (`searchmoves`, `infinite`, `target_depth`, `nodes`).
+* **Skip Conditions:** `own_book == false`, `game_ply > book_depth`, root position `in_check == true`, or explicit search constraints (`searchmoves`, `infinite`, `target_depth`, `nodes`).
 * **Gateway Fallthrough:** On a book hit, outputs `bestmove` immediately (~0.01 ms latency); on a miss or skip, falls through cleanly into `octopssp_search()`.
 
 ---
@@ -352,7 +352,7 @@ Root contract file explicitly forbidding agents from altering:
 * Lockless 16-byte XOR transposition table entries.
 
 ### Tier 2: Source-Level `// INVARIANT:` Inline Annotations
-Inline comment tags attached directly to micro-optimized code blocks, detailing the exacthardware assembly, register allocation, or L1i cache behavior being protected.
+Inline comment tags attached directly to micro-optimized code blocks, detailing the exact hardware assembly, register allocation, or L1i cache behavior being protected.
 
 ### Tier 3: Automated Verification Gates in CI
 * **`-DVERIFY_STATE` Debug Flag:** State-asserting Perft flag that recalculates 64-bit generator bitfields and Zobrist keys from scratch after every `make_move` / `unmake_move` call to assert exact equality against incremental state.
@@ -397,4 +397,3 @@ Classical Texel tuning and evolutionary evaluation tournaments are obsolete beca
 | **NNUE Vector Acceleration** | AVX2 256-bit vector math | Native **AVX-512** SIMD intrinsics (`_mm512_dpbusd_epi32`) on AMD Zen 5 |
 | **MTD(f) Score Stability** | Continuous unquantized centipawns | **Score Step Quantization** (`score & ~0x03`) to prevent iteration thrashing |
 | **External Control Layer** | Synchronous stdin polling | **Asynchronous I/O Reader Thread** polling atomic flags & "Stage 0" book gateway |
-
