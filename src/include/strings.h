@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/strings.h - Centralized String Catalog Header for Octopus Ecosystem
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/strings.h - Centralized String Catalog Header for Octopus Ecosystem   */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                       */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #ifndef OCTOPUS_STRINGS_H
 #define OCTOPUS_STRINGS_H
@@ -15,29 +15,9 @@
 #endif
 
 typedef enum {
-    /* CLI Framework & Initialization Messages */
-    MSG_CLI_USAGE_HELP = 0,
-    MSG_CLI_VERSION,
-    MSG_CLI_ERROR_UNKNOWN_FLAG,
-    MSG_CLI_ERROR_MISSING_ARG,
-
-    /* NNUE Layer 5 Diagnostic Messages */
-    MSG_EVAL_DIAG_START,
-    MSG_EVAL_DIAG_ACCUMULATOR_PASS,
-    MSG_EVAL_DIAG_ACCUMULATOR_FAIL,
-    MSG_EVAL_DIAG_SIMD_PASS,
-    MSG_EVAL_DIAG_QUANTIZATION_PASS,
-    MSG_EVAL_DATASET_START,
-    MSG_EVAL_DATASET_SUMMARY,
-    MSG_EVAL_DATASET_FAIL,
-
-    /* State Verification Messages */
-    MSG_STATE_VERIFY_START,
-    MSG_STATE_VERIFY_PASS,
-    MSG_STATE_VERIFY_FAIL,
-
-    /* UCI Gateway Placeholder */
-    MSG_UCI_STUB_START,
+#define DEFINE_MSG(id, text) id,
+#include "strings.inc"
+#undef DEFINE_MSG
 
     /* Array Bounds Guard */
     MSG_COUNT

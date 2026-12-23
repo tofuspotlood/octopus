@@ -27,6 +27,7 @@ typedef enum {
 typedef struct {
     octopus_cli_mode_t mode;
     const char* dataset_path;
+    const char* weights_path;
     uint32_t perft_depth;
 } octopus_cli_options_t;
 
@@ -34,6 +35,7 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
     octopus_cli_options_t opts;
     opts.mode = OCTOPUS_CLI_MODE_NONE;
     opts.dataset_path = NULL;
+    opts.weights_path = NULL;
     opts.perft_depth = 1;
 
     if (argc <= 1) {
@@ -50,6 +52,14 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
             return opts;
         } else if (strcmp(argv[i], "--eval-diag") == 0) {
             opts.mode = OCTOPUS_CLI_MODE_EVAL_DIAG;
+        } else if (strcmp(argv[i], "--eval-weights") == 0) {
+            if (i + 1 < argc) {
+                opts.weights_path = argv[++i];
+            } else {
+                strings_print_msg_fmt(MSG_CLI_ERROR_MISSING_ARG, argv[i]);
+                opts.mode = OCTOPUS_CLI_MODE_NONE;
+                return opts;
+            }
         } else if (strcmp(argv[i], "--load-dataset") == 0) {
             if (i + 1 < argc) {
                 opts.mode = OCTOPUS_CLI_MODE_LOAD_DATASET;
@@ -106,9 +116,10 @@ static bool octopus_cmd_run_state_verify(void) {
 
 int main(int argc, char* argv[]) {
     octopssp_init_bitboards();
-    octopssp_eval_init(NULL);
 
     octopus_cli_options_t opts = octopus_cli_parse_args(argc, argv);
+
+    octopssp_eval_init(opts.weights_path);
 
     switch (opts.mode) {
         case OCTOPUS_CLI_MODE_HELP:
