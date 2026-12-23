@@ -1,0 +1,285 @@
+/* =========================================================================
+ * src/tests/test_uci.c - Layer 7-a: Universal Chess Interface Test Suite
+ * Project: Octopus Ecosystem / OctoPSSP Search Kernel
+ * Standard: C11 (-std=c11) + POSIX.1-2008
+ * ========================================================================= */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <assert.h>
+#include <unistd.h>
+#include <fcntl.h>
+
+#include "types.h"
+#include "chess.h"
+#include "bitboards.h"
+#include "state_info.h"
+#include "literals.h"
+#include "uci.h"
+#include "uci_position.h"
+#include "uci_options.h"
+#include "uci_display.h"
+
+static int tests_run = 0;
+static int tests_passed = 0;
+
+#define ASSERT_TEST(cond, name) \
+    do { \
+        tests_run++; \
+        if (cond) { \
+            tests_passed++; \
+            printf("[PASS] %s\n", name); \
+        } else { \
+            printf("[FAIL] %s (line %d)\n", name, __LINE__); \
+        } \
+    } while (0)
+
+static int g_saved_stdout_fd = -1;
+
+static void suppress_stdout(void) {
+#ifndef VERIFY_STATE
+    fflush(stdout);
+    g_saved_stdout_fd = dup(STDOUT_FILENO);
+    int null_fd = open("/dev/null", O_WRONLY);
+    if (null_fd >= 0) {
+        dup2(null_fd, STDOUT_FILENO);
+        close(null_fd);
+    }
+#endif
+}
+
+static void restore_stdout(void) {
+#ifndef VERIFY_STATE
+    if (g_saved_stdout_fd >= 0) {
+        fflush(stdout);
+        dup2(g_saved_stdout_fd, STDOUT_FILENO);
+        close(g_saved_stdout_fd);
+        g_saved_stdout_fd = -1;
+    }
+#endif
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite 1: Gateway Initialization & Default Options                   */
+/* ------------------------------------------------------------------------- */
+static void test_uci_init_and_defaults(void) {
+    printf("\n--- Test Suite 1: Gateway Initialization & Default Options ---\n");
+
+    octopssp_init_bitboards();
+
+    suppress_stdout();
+    octopus_uci_init();
+    restore_stdout();
+
+    uci_state_t* state = octopus_uci_get_state();
+    ASSERT_TEST(state != NULL, "Global uci_state_t pointer is non-NULL");
+    ASSERT_TEST(state->quit_flag == false, "Initial quit_flag is false");
+    ASSERT_TEST(octopus_board_check(&state->current_board), "Initial startpos board passes structural invariant check");
+    ASSERT_TEST(state->current_state.zobrist != 0ULL, "Initial board Zobrist hash signature is non-zero");
+
+    uci_options_t* options = octopus_uci_get_options();
+    ASSERT_TEST(options != NULL, "Global uci_options_t pointer is non-NULL");
+    ASSERT_TEST(options->hash_size_mb == 32, "Default Hash size option is 32 MB");
+    ASSERT_TEST(options->num_threads == 16, "Default Threads count option is 16");
+    ASSERT_TEST(options->own_book == true, "Default OwnBook option is true");
+    ASSERT_TEST(options->book_depth == 30, "Default BookDepth option is 30");
+    ASSERT_TEST(options->syzygy_path[0] == '\0', "Default SyzygyPath is empty string");
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite 2: FEN Parsing, Export, and Structural Invariant Audit        */
+/* ------------------------------------------------------------------------- */
+static void test_uci_fen_parsing(void) {
+    printf("\n--- Test Suite 2: FEN Parsing, Export & Invariant Verification ---\n");
+
+    board_t brd;
+    state_info_t st;
+    char fen_out[256];
+
+    /* 1. Standard Startpos FEN */
+    suppress_stdout();
+    bool ok = octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &brd, &st);
+    restore_stdout();
+
+    ASSERT_TEST(ok, "octopus_fen_parse parses standard startpos FEN successfully");
+    ASSERT_TEST(st.castling_rights == 0x0F, "Startpos FEN sets full castling rights (0x0F)");
+    ASSERT_TEST(st.en_passant_sq == SQ_NONE, "Startpos FEN sets en_passant_sq to SQ_NONE");
+
+    suppress_stdout();
+    octopus_fen_export(&brd, &st, fen_out, sizeof(fen_out));
+    restore_stdout();
+
+    ASSERT_TEST(strcmp(fen_out, OCTOPUS_STARTPOS_FEN) == 0, "octopus_fen_export reproduces exact startpos FEN string");
+
+    uint64_t zob_calc = octopus_zobrist_calculate(&brd, &st);
+    ASSERT_TEST(zob_calc == brd.zobrist, "Recalculated Zobrist key matches board Zobrist hash");
+
+    /* 2. KiwiPete Complex Position FEN */
+    const char* kiwipete_fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1pw1PN2/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+    suppress_stdout();
+    ok = octopus_fen_parse(kiwipete_fen, &brd, &st);
+    restore_stdout();
+
+    ASSERT_TEST(ok, "octopus_fen_parse parses KiwiPete complex benchmark position FEN");
+    ASSERT_TEST(st.castling_rights == (CASTLE_WK_MASK | CASTLE_WQ_MASK | CASTLE_BK_MASK | CASTLE_BQ_MASK),
+                "KiwiPete FEN sets all 4 castling rights bits");
+    ASSERT_TEST(octopus_board_check(&brd), "KiwiPete position passes dual-perspective board check");
+
+    /* 3. En-Passant Active Square FEN */
+    const char* ep_fen = "rnbqkbnr/ppppp1pp/8/8/4Pp2/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    suppress_stdout();
+    ok = octopus_fen_parse(ep_fen, &brd, &st);
+    restore_stdout();
+
+    ASSERT_TEST(ok, "octopus_fen_parse parses active en-passant square FEN");
+    ASSERT_TEST(st.en_passant_sq == SQ_E3, "En-passant target square correctly mapped to SQ_E3");
+
+    /* 4. Invalid FEN Error Handling */
+    suppress_stdout();
+    bool err1 = octopus_fen_parse(NULL, &brd, &st);
+    bool err2 = octopus_fen_parse("", &brd, &st);
+    bool err3 = octopus_fen_parse("invalid_fen_format", &brd, &st);
+    restore_stdout();
+
+    ASSERT_TEST(err1 == false, "octopus_fen_parse rejects NULL input string");
+    ASSERT_TEST(err2 == false, "octopus_fen_parse rejects empty input string");
+    ASSERT_TEST(err3 == false, "octopus_fen_parse rejects malformed input string");
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite 3: Engine Option Table Management                             */
+/* ------------------------------------------------------------------------- */
+static void test_uci_setoption(void) {
+    printf("\n--- Test Suite 3: Engine Option Table Management ---\n");
+
+    suppress_stdout();
+    octopus_uci_init();
+    restore_stdout();
+
+    uci_options_t* opts = octopus_uci_get_options();
+
+    /* Valid Option Updates */
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name Hash value 512");
+    restore_stdout();
+    ASSERT_TEST(opts->hash_size_mb == 512, "setoption successfully updates Hash size to 512 MB");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name Threads value 32");
+    restore_stdout();
+    ASSERT_TEST(opts->num_threads == 32, "setoption successfully updates Threads count to 32");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name OwnBook value false");
+    restore_stdout();
+    ASSERT_TEST(opts->own_book == false, "setoption successfully updates OwnBook boolean to false");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name BookDepth value 40");
+    restore_stdout();
+    ASSERT_TEST(opts->book_depth == 40, "setoption successfully updates BookDepth integer to 40");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name SyzygyPath value /opt/chess/syzygy");
+    restore_stdout();
+    ASSERT_TEST(strcmp(opts->syzygy_path, "/opt/chess/syzygy") == 0, "setoption successfully updates SyzygyPath string");
+
+    /* Out-of-Bounds Protection */
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name Hash value 0");
+    restore_stdout();
+    ASSERT_TEST(opts->hash_size_mb == 512, "setoption rejects out-of-bounds Hash value < 1");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name Threads value 256");
+    restore_stdout();
+    ASSERT_TEST(opts->num_threads == 32, "setoption rejects out-of-bounds Threads count > 128");
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite 4: UCI Line Execution Dispatcher                               */
+/* ------------------------------------------------------------------------- */
+static void test_uci_command_dispatch(void) {
+    printf("\n--- Test Suite 4: UCI Line Execution Dispatcher ---\n");
+
+    suppress_stdout();
+    octopus_uci_init();
+    restore_stdout();
+
+    uci_state_t* state = octopus_uci_get_state();
+
+    /* Basic Handshake Commands */
+    suppress_stdout();
+    octopus_uci_execute_line("uci");
+    restore_stdout();
+    ASSERT_TEST(state->quit_flag == false, "Executing 'uci' command preserves active state");
+
+    suppress_stdout();
+    octopus_uci_execute_line("isready");
+    restore_stdout();
+    ASSERT_TEST(state->quit_flag == false, "Executing 'isready' command preserves active state");
+
+    /* Position Command Dispatching */
+    suppress_stdout();
+    octopus_uci_execute_line("position startpos");
+    restore_stdout();
+    ASSERT_TEST(octopus_board_check(&state->current_board), "Executing 'position startpos' retains valid board state");
+
+    suppress_stdout();
+    octopus_uci_execute_line("position startpos moves e2e4 e7e5 g1f3 b8c6");
+    restore_stdout();
+    ASSERT_TEST(state->current_state.game_ply == 4, "Executing 'position startpos moves ...' updates game ply count to 4");
+    ASSERT_TEST(octopus_board_check(&state->current_board), "Board state remains strictly valid after moves processing");
+
+    suppress_stdout();
+    octopus_uci_execute_line("position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1pw1PN2/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 moves e5d7");
+    restore_stdout();
+    ASSERT_TEST(octopus_board_check(&state->current_board), "Position setup with FEN and move list retains board validity");
+
+    /* Search Dispatch Commands */
+    suppress_stdout();
+    octopus_uci_execute_line("go");
+    octopus_uci_execute_line("go perft 3");
+    octopus_uci_execute_line("go eval");
+    restore_stdout();
+    ASSERT_TEST(state->quit_flag == false, "Executing 'go', 'go perft', and 'go eval' commands preserve active state");
+
+    /* Display & Reset */
+    suppress_stdout();
+    octopus_uci_execute_line("d");
+    octopus_uci_execute_line("ucinewgame");
+    restore_stdout();
+    ASSERT_TEST(state->current_state.game_ply == 0, "Executing 'ucinewgame' resets game ply to 0");
+
+    /* Terminal Quit Command */
+    suppress_stdout();
+    octopus_uci_execute_line("quit");
+    restore_stdout();
+    ASSERT_TEST(state->quit_flag == true, "Executing 'quit' command sets quit_flag to true");
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite Runner Main Entry Point                                        */
+/* ------------------------------------------------------------------------- */
+int main(void) {
+    printf("=====================================================\n");
+    printf("  OctoPSSP Layer 7 (UCI) Unit & Command Test Suite   \n");
+    printf("=====================================================\n");
+
+    test_uci_init_and_defaults();
+    test_uci_fen_parsing();
+    test_uci_setoption();
+    test_uci_command_dispatch();
+
+    printf("\n=====================================================\n");
+    printf("  Results: %d / %d tests passed (%s)\n",
+           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
+    printf("=====================================================\n");
+
+    return (tests_passed == tests_run) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

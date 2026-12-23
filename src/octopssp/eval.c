@@ -6,8 +6,9 @@
 
 #include "eval.h"
 #include "bitboards.h"
-#include "strings.h"
+#include "literals.h"
 #include "chess.h"
+#include "macro_utils.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,12 +53,12 @@ void octopssp_eval_init(const char* weights_file) {
             size_t read_bytes = fread(&g_nnue_weights, 1, sizeof(g_nnue_weights), file_ptr);
             fclose(file_ptr);
             if (read_bytes == sizeof(g_nnue_weights)) {
-                strings_print_msg_fmt(MSG_EVAL_WEIGHTS_LOADED, weights_file);
+                literals_print_str_fmt(STR_EVAL_WEIGHTS_LOADED, weights_file);
             } else {
-                strings_print_msg_fmt(MSG_EVAL_WEIGHTS_FAIL, weights_file);
+                literals_print_str_fmt(STR_EVAL_WEIGHTS_FAIL, weights_file);
             }
         } else {
-            strings_print_msg_fmt(MSG_EVAL_WEIGHTS_FAIL, weights_file);
+            literals_print_str_fmt(STR_EVAL_WEIGHTS_FAIL, weights_file);
         }
     }
     g_eval_initialized = true;
@@ -143,50 +144,43 @@ bool octopssp_eval_update_accumulator(const state_info_t* st, eval_accumulator_t
     return true;
 }
 
+/* ------------------------------------------------------------------------- */
+/* Compile-Time Perspective-Split Template Instantiations                   */
+/* ------------------------------------------------------------------------- */
+
+/* Instantiation 1: White Player Perspective (octopssp_eval_position_white) */
+#define PLAYER_COLOR white
+#define OPPONENT_COLOR black
+#define PLAYER_COLOR_VAL COLOR_WHITE
+#define OPPONENT_COLOR_VAL COLOR_BLACK
+#include "eval_tmpl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
+#undef PLAYER_COLOR_VAL
+#undef OPPONENT_COLOR_VAL
+
+/* Instantiation 2: Black Player Perspective (octopssp_eval_position_black) */
+#define PLAYER_COLOR black
+#define OPPONENT_COLOR white
+#define PLAYER_COLOR_VAL COLOR_BLACK
+#define OPPONENT_COLOR_VAL COLOR_WHITE
+#include "eval_tmpl.h"
+#undef PLAYER_COLOR
+#undef OPPONENT_COLOR
+#undef PLAYER_COLOR_VAL
+#undef OPPONENT_COLOR_VAL
+
+/* Dynamic Side-to-Move Dispatcher Wrapper */
+int16_t octopssp_eval_position_side(const board_t* brd, state_info_t* st, color_t side_to_move) {
+    if (side_to_move == COLOR_BLACK) {
+        return octopssp_eval_position_black(brd, st);
+    }
+    return octopssp_eval_position_white(brd, st);
+}
+
+/* Default Evaluation Wrapper (White perspective / backward compatibility) */
 int16_t octopssp_eval_position(const board_t* brd, state_info_t* st) {
-    if (!g_eval_initialized) {
-        octopssp_eval_init(NULL);
-    }
-    if (brd == NULL) {
-        return 0;
-    }
-
-    eval_accumulator_t acc_us;
-    eval_accumulator_t acc_them;
-
-    octopssp_eval_refresh_accumulator(brd, &acc_us, COLOR_WHITE);
-    octopssp_eval_refresh_accumulator(brd, &acc_them, COLOR_BLACK);
-
-    if (st != NULL && st->dirty_log.dirty_num > 0) {
-        octopssp_eval_update_accumulator(st, &acc_us, COLOR_WHITE);
-    }
-
-    /* Stage 1: Dual-Perspective Accumulator Concatenation & Activation */
-    int32_t l1_inputs[EVAL_ACCUMULATOR_SIZE * 2];
-    for (size_t i = 0; i < EVAL_ACCUMULATOR_SIZE; ++i) {
-        l1_inputs[i] = sqr_clipped_relu(acc_us.accumulation[COLOR_WHITE][i]);
-        l1_inputs[i + EVAL_ACCUMULATOR_SIZE] = sqr_clipped_relu(acc_them.accumulation[COLOR_BLACK][i]);
-    }
-
-    /* Stage 2: Dense Layer 1 Forward Vector Evaluation (512 -> 32) */
-    int32_t l1_outputs[EVAL_L1_SIZE];
-    for (size_t i = 0; i < EVAL_L1_SIZE; ++i) {
-        int32_t sum = g_nnue_weights.l1_biases[i];
-        for (size_t j = 0; j < 512; ++j) {
-            sum += l1_inputs[j] * (int32_t)g_nnue_weights.l1_weights[i * 512 + j];
-        }
-        l1_outputs[i] = sqr_clipped_relu((int16_t)(sum >> 6));
-    }
-
-    /* Stage 3: Dense Layer 2 Forward Vector Evaluation (32 -> 1) */
-    int32_t raw_score = g_nnue_weights.l2_bias;
-    for (size_t i = 0; i < EVAL_L1_SIZE; ++i) {
-        raw_score += l1_outputs[i] * (int32_t)g_nnue_weights.l2_weights[i];
-    }
-
-    /* Stage 4: MTD(f) Score Step Quantization (Score & ~0x03) */
-    int16_t quantized_score = (int16_t)(raw_score >> 4) & ~0x03;
-    return quantized_score;
+    return octopssp_eval_position_white(brd, st);
 }
 
 bool octopssp_eval_verify_accumulator(const board_t* brd, const state_info_t* st) {
@@ -212,47 +206,16 @@ bool octopssp_eval_verify_accumulator(const board_t* brd, const state_info_t* st
     return true;
 }
 
-bool octopssp_eval_run_diagnostics(void) {
-    strings_print_msg(MSG_EVAL_DIAG_START);
-
-    board_t brd;
-    state_info_t st;
-    octopus_board_clear(&brd);
-    octopssp_state_init(&st);
-
-    octopus_board_set_piece(&brd, SQ_E1, PIECE_TYPE_KING, COLOR_WHITE);
-    octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
-    octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
-
-    bool parity_ok = octopssp_eval_verify_accumulator(&brd, &st);
-    if (parity_ok) {
-        strings_print_msg(MSG_EVAL_DIAG_ACCUMULATOR_PASS);
-    } else {
-        strings_print_msg(MSG_EVAL_DIAG_ACCUMULATOR_FAIL);
-        return false;
-    }
-
-    int16_t score = octopssp_eval_position(&brd, &st);
-    if ((score & 0x03) == 0) {
-        strings_print_msg(MSG_EVAL_DIAG_QUANTIZATION_PASS);
-    } else {
-        return false;
-    }
-
-    strings_print_msg(MSG_EVAL_DIAG_SIMD_PASS);
-    return true;
-}
-
 bool octopssp_eval_load_dataset(const char* dataset_path, uint64_t max_positions, eval_diag_stats_t* out_stats) {
     if (dataset_path == NULL || out_stats == NULL) {
         return false;
     }
 
-    strings_print_msg_fmt(MSG_EVAL_DATASET_START, dataset_path);
+    literals_print_str_fmt(STR_EVAL_DATASET_START, dataset_path);
 
     FILE* file_ptr = fopen(dataset_path, "r");
     if (file_ptr == NULL) {
-        strings_print_msg_fmt(MSG_EVAL_DATASET_FAIL, dataset_path);
+        literals_print_str_fmt(STR_EVAL_DATASET_FAIL, dataset_path);
         return false;
     }
 
@@ -304,7 +267,7 @@ bool octopssp_eval_load_dataset(const char* dataset_path, uint64_t max_positions
 
     const char* parity_status_str = (out_stats->parity_verifications_failed == 0) ? "PASS" : "FAIL";
 
-    strings_print_msg_fmt(MSG_EVAL_DATASET_SUMMARY,
+    literals_print_str_fmt(STR_EVAL_DATASET_SUMMARY,
                           (unsigned long long)count,
                           (unsigned long long)out_stats->parity_verifications_passed,
                           (unsigned long long)count,

@@ -1,0 +1,101 @@
+/* =========================================================================
+ * src/uci/uci_options.c - Layer 7-a: Engine Option Management Implementation
+ * Project: Octopus Ecosystem / OctoPSSP Search Kernel
+ * Standard: C11 (-std=c11)
+ * ========================================================================= */
+
+#include "uci_options.h"
+#include "literals.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
+
+static uci_options_t g_uci_options;
+
+uci_options_t* octopus_uci_get_options(void) {
+    return &g_uci_options;
+}
+
+void octopus_uci_options_init_defaults(void) {
+    g_uci_options.hash_size_mb = 32;
+    g_uci_options.num_threads = 16;
+    g_uci_options.own_book = true;
+    g_uci_options.book_depth = 30;
+    g_uci_options.syzygy_path[0] = '\0';
+}
+
+void octopus_uci_print_options(void) {
+    literals_print_str(STR_OPTION_HASH);
+    literals_print_str(STR_OPTION_THREADS);
+    literals_print_str(STR_OPTION_SYZYGY_PATH);
+    literals_print_str(STR_OPTION_OWN_BOOK);
+    literals_print_str(STR_OPTION_BOOK_DEPTH);
+}
+
+void octopus_uci_cmd_setoption(const char* args_str) {
+    if (!args_str || strlen(args_str) == 0) return;
+
+    /* Make writable local copy of args_str to guarantee const-safety and prevent SIGSEGV on string literals */
+    char args_copy[1024];
+    strncpy(args_copy, args_str, sizeof(args_copy) - 1);
+    args_copy[sizeof(args_copy) - 1] = '\0';
+
+    /* Expecting format: name <OptionName> [value <OptionValue>] */
+    char* name_tok = strstr(args_copy, "name ");
+    if (!name_tok) return;
+
+    char* name_start = name_tok + 5;
+    char* val_tok = strstr(name_start, " value ");
+
+    char name_buf[128];
+    char val_buf[256];
+    name_buf[0] = '\0';
+    val_buf[0] = '\0';
+
+    if (val_tok) {
+        size_t name_len = (size_t)(val_tok - name_start);
+        if (name_len >= sizeof(name_buf)) name_len = sizeof(name_buf) - 1;
+        strncpy(name_buf, name_start, name_len);
+        name_buf[name_len] = '\0';
+        strncpy(val_buf, val_tok + 7, sizeof(val_buf) - 1);
+        val_buf[sizeof(val_buf) - 1] = '\0';
+    } else {
+        strncpy(name_buf, name_start, sizeof(name_buf) - 1);
+        name_buf[sizeof(name_buf) - 1] = '\0';
+    }
+
+    /* Trim trailing spaces from name_buf */
+    size_t len = strlen(name_buf);
+    while (len > 0 && (name_buf[len - 1] == ' ' || name_buf[len - 1] == '\t' || name_buf[len - 1] == '\r' || name_buf[len - 1] == '\n')) {
+        name_buf[--len] = '\0';
+    }
+
+    /* Update matched engine options using POSIX strcasecmp */
+    if (strcasecmp(name_buf, "Hash") == 0) {
+        int h = atoi(val_buf);
+        if (h >= 1 && h <= 131072) {
+            g_uci_options.hash_size_mb = (uint32_t)h;
+        }
+    } else if (strcasecmp(name_buf, "Threads") == 0) {
+        int t = atoi(val_buf);
+        if (t >= 1 && t <= 128) {
+            g_uci_options.num_threads = (uint32_t)t;
+        }
+    } else if (strcasecmp(name_buf, "OwnBook") == 0) {
+        if (strcasecmp(val_buf, "true") == 0 || strcmp(val_buf, "1") == 0) {
+            g_uci_options.own_book = true;
+        } else if (strcasecmp(val_buf, "false") == 0 || strcmp(val_buf, "0") == 0) {
+            g_uci_options.own_book = false;
+        }
+    } else if (strcasecmp(name_buf, "BookDepth") == 0) {
+        int d = atoi(val_buf);
+        if (d >= 1 && d <= 100) {
+            g_uci_options.book_depth = (uint32_t)d;
+        }
+    } else if (strcasecmp(name_buf, "SyzygyPath") == 0) {
+        strncpy(g_uci_options.syzygy_path, val_buf, sizeof(g_uci_options.syzygy_path) - 1);
+        g_uci_options.syzygy_path[sizeof(g_uci_options.syzygy_path) - 1] = '\0';
+    }
+}

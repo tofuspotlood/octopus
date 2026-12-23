@@ -4,8 +4,8 @@
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
-#ifndef OCTOPSSP_EVAL_H
-#define OCTOPSSP_EVAL_H
+#ifndef OCTOPSP_EVAL_H
+#define OCTOPSP_EVAL_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -15,6 +15,7 @@
 #include "types.h"
 #include "state_info.h"
 #include "chess.h"
+#include "macro_utils.h"
 
 /* HalfKAv2_hm NNUE Dimension Constants */
 #define EVAL_ACCUMULATOR_SIZE 256
@@ -63,7 +64,14 @@ typedef struct {
 /* Initializes Layer 5 NNUE evaluation pipeline parameters */
 void octopssp_eval_init(const char* weights_file);
 
-/* Computes Stage 4 leaf node NNUE evaluation score (quantized via score & ~0x03) */
+/* Perspective-split compile-time leaf node NNUE evaluation routines */
+int16_t octopssp_eval_position_white(const board_t* brd, state_info_t* st);
+int16_t octopssp_eval_position_black(const board_t* brd, state_info_t* st);
+
+/* Side-to-move dynamic evaluation dispatcher wrapper */
+int16_t octopssp_eval_position_side(const board_t* brd, state_info_t* st, color_t side_to_move);
+
+/* Default evaluation routine (White perspective / backward compatibility) */
 int16_t octopssp_eval_position(const board_t* brd, state_info_t* st);
 
 /* Performs full accumulator refresh from scratch for the given player perspective */
@@ -75,10 +83,7 @@ bool octopssp_eval_update_accumulator(const state_info_t* st, eval_accumulator_t
 /* Compares incremental accumulator update parity against fresh recomputation */
 bool octopssp_eval_verify_accumulator(const board_t* brd, const state_info_t* st);
 
-/* Executes standalone Layer 5 HalfKAv2_hm NNUE self-diagnostic test suite */
-bool octopssp_eval_run_diagnostics(void);
-
 /* Processes position/training dataset file and runs evaluation diagnostics */
 bool octopssp_eval_load_dataset(const char* dataset_path, uint64_t max_positions, eval_diag_stats_t* out_stats);
 
-#endif /* OCTOPSSP_EVAL_H */
+#endif /* OCTOPSP_EVAL_H */

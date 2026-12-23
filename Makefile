@@ -8,7 +8,7 @@ CC ?= gcc
 CFLAGS ?= -std=c11 -O3 -Wall -Wextra -pedantic \
           -march=znver5 -mavx512f -mavx512bw -mavx512dq -mavx512vnni \
           -mbmi -mbmi2 -mpopcnt \
-          -Isrc -Isrc/include -Isrc/octopssp/include -Isrc/octopssp/templates
+          -Isrc -Isrc/include -Isrc/octopssp/include -Isrc/octopssp/templates -Isrc/uci -Isrc/uci/include
 
 LDFLAGS ?= -lm -lpthread
 
@@ -58,6 +58,7 @@ CFLAGS += -DOCTOPUS_BUILD_TAG=\"$(BUILD_TAG)\"
 # Directory layout
 SRC_DIR      := src
 OCTOPSSP_DIR := src/octopssp
+UCI_DIR      := src/uci
 TESTS_DIR    := src/tests
 TOOLS_DIR    := src/tools
 BUILD_DIR    := build
@@ -67,7 +68,8 @@ BIN_DIR      := bin
 LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c $(SRC_DIR)/chess.c $(SRC_DIR)/prng.c $(OCTOPSSP_DIR)/zobrist.c
 LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c $(OCTOPSSP_DIR)/moves.c
-LAYER5_SRCS := $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/strings.c
+LAYER5_SRCS := $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/literals.c
+LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c
 OCTOPUS_SRC := $(SRC_DIR)/octopus.c
 
 # Test Harness Source Files
@@ -80,6 +82,7 @@ TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
 TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
+TEST_UCI_SRC      := $(TESTS_DIR)/test_uci.c
 
 # Offline Tooling Source Files
 TOOLS_ZHUNT_SRC   := $(TOOLS_DIR)/zobrist_seed_hunter.c
@@ -94,8 +97,9 @@ MOVEGENS_OBJ  := $(BUILD_DIR)/octopssp/movegens.o
 MOVES_OBJ     := $(BUILD_DIR)/octopssp/moves.o
 LAYER4_OBJS   := $(MOVEGENS_OBJ) $(MOVES_OBJ)
 EVAL_OBJ      := $(BUILD_DIR)/octopssp/eval.o
-STRINGS_OBJ   := $(BUILD_DIR)/strings.o
-LAYER5_OBJS   := $(EVAL_OBJ) $(STRINGS_OBJ)
+LITERALS_OBJ  := $(BUILD_DIR)/literals.o
+LAYER5_OBJS   := $(EVAL_OBJ) $(LITERALS_OBJ)
+LAYER7_OBJS   := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o
 OCTOPUS_OBJ   := $(BUILD_DIR)/octopus.o
 
 TEST_LAYER2_OBJ   := $(BUILD_DIR)/tests/test_bitboards.o
@@ -107,6 +111,7 @@ TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
 TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
+TEST_UCI_OBJ      := $(BUILD_DIR)/tests/test_uci.o
 
 TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
 TOOLS_ZN6CHK_OBJ  := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
@@ -123,17 +128,18 @@ TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
 TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
+TEST_UCI_BIN      := $(BIN_DIR)/test_uci
 
 TOOLS_ZHUNT_BIN   := $(BIN_DIR)/zobrist_seed_hunter
 TOOLS_ZN6CHK_BIN  := $(BIN_DIR)/zobrist_n6_cycle
 
-.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 tools clean dirs check_templates dist-prepare build-log
+.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools clean dirs check_templates dist-prepare build-log
 
-all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 tools check_templates
+all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools check_templates
 
 # Build directories
 dirs:
-	@mkdir -p $(BUILD_DIR)/octopssp $(BUILD_DIR)/tests $(BUILD_DIR)/tools $(BIN_DIR)
+	@mkdir -p $(BUILD_DIR)/octopssp $(BUILD_DIR)/uci $(BUILD_DIR)/tests $(BUILD_DIR)/tools $(BIN_DIR)
 
 # Compile C source files
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
@@ -151,7 +157,7 @@ $(BUILD_DIR)/tools/%.o: $(TOOLS_DIR)/%.c
 # Link Main Engine Binary
 engine: $(OCTOPUS_BIN)
 
-$(OCTOPUS_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(OCTOPUS_OBJ)
+$(OCTOPUS_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER7_OBJS) $(OCTOPUS_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -195,6 +201,11 @@ $(TEST_EVAL_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_EVAL_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# Link Layer 7 test binary
+$(TEST_UCI_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER7_OBJS) $(TEST_UCI_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Support tool binaries
 $(TOOLS_ZHUNT_BIN): $(TOOLS_ZHUNT_OBJ)
 	@mkdir -p $(BIN_DIR)
@@ -205,7 +216,7 @@ $(TOOLS_ZN6CHK_BIN): $(TOOLS_ZN6CHK_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 # Target: Build dependencies and run all unit tests in a clean sequence
-test: test_layer2 test_layer3 test_layer4 test_layer5
+test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer7
 	@echo "====================================================="
 	@echo "  Executing OctoPSSP Core Engine Test Suites         "
 	@echo "====================================================="
@@ -218,6 +229,7 @@ test: test_layer2 test_layer3 test_layer4 test_layer5
 	@./$(TEST_MOVES_BIN)
 	@./$(TEST_PERFT_BIN)
 	@./$(TEST_EVAL_BIN)
+	@./$(TEST_UCI_BIN)
 
 # Target: Build Layer 2 test binaries (compilation only)
 test_layer2: dirs $(TEST_LAYER2_BIN) $(TEST_CHESS_BIN) $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
@@ -230,6 +242,9 @@ test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
 
 # Target: Build Layer 5 test binary (compilation only)
 test_layer5: dirs $(TEST_EVAL_BIN)
+
+# Target: Build Layer 7 test binary (compilation only)
+test_layer7: dirs $(TEST_UCI_BIN)
 
 # Target: Build support tool binaries (compilation only)
 tools: dirs $(TOOLS_ZHUNT_BIN) $(TOOLS_ZN6CHK_BIN)
@@ -265,6 +280,6 @@ dist-prepare:
 # Target: Calculate source SHA-256 digests prior to cleaning build tree
 clean:
 	@echo "=== SHA-256 digest[:12] Checksum Audit ==="
-	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f 2>/dev/null | grep -E '\.(c|h|tmpl\.h)$$' | sort -u)
+	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f 2>/dev/null | grep -E '\.(c|h|inc|tmpl\.h)$$' | sort -u)
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."

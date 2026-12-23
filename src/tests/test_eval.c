@@ -106,7 +106,7 @@ static void test_eval_factorizer_macro_bounds(void) {
 /* Test Suite 4: State Frame & Diagnostic Parity Interface Verification      */
 /* ------------------------------------------------------------------------- */
 static void test_eval_diagnostic_interface(void) {
-    printf("\n--- Test Suite 4: Diagnostic Self-Test & Parity Interface ---\n");
+    printf("\n--- Test Suite 4: Diagnostic Self-Test & Perspective Parity ---\n");
 
     board_t brd;
     state_info_t st;
@@ -118,8 +118,17 @@ static void test_eval_diagnostic_interface(void) {
     octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
     octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
 
-    int16_t score = octopssp_eval_position(&brd, &st);
-    ASSERT_TEST((score & 0x03) == 0, "octopssp_eval_position returns step-quantized score");
+    int16_t score_white = octopssp_eval_position_white(&brd, &st);
+    ASSERT_TEST((score_white & 0x03) == 0, "octopssp_eval_position_white returns step-quantized score");
+
+    int16_t score_black = octopssp_eval_position_black(&brd, &st);
+    ASSERT_TEST((score_black & 0x03) == 0, "octopssp_eval_position_black returns step-quantized score");
+
+    int16_t score_side_w = octopssp_eval_position_side(&brd, &st, COLOR_WHITE);
+    int16_t score_side_b = octopssp_eval_position_side(&brd, &st, COLOR_BLACK);
+    ASSERT_TEST(score_side_w == score_white, "octopssp_eval_position_side(COLOR_WHITE) matches octopssp_eval_position_white");
+    ASSERT_TEST(score_side_b == score_black, "octopssp_eval_position_side(COLOR_BLACK) matches octopssp_eval_position_black");
+    ASSERT_TEST(score_side_w == -score_side_b, "Dual-perspective POV score sign inversion holds (White POV == -Black POV)");
 
     bool parity = octopssp_eval_verify_accumulator(&brd, &st);
     ASSERT_TEST(parity == true, "octopssp_eval_verify_accumulator succeeds on initial board state");

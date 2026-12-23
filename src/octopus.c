@@ -8,7 +8,8 @@
 #include "chess.h"
 #include "bitboards.h"
 #include "eval.h"
-#include "strings.h"
+#include "literals.h"
+#include "uci.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,13 +34,12 @@ typedef struct {
 
 static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
     octopus_cli_options_t opts;
-    opts.mode = OCTOPUS_CLI_MODE_NONE;
+    opts.mode = OCTOPUS_CLI_MODE_UCI; /* Default to UCI gateway mode for bare invocations */
     opts.dataset_path = NULL;
     opts.weights_path = NULL;
     opts.perft_depth = 1;
 
     if (argc <= 1) {
-        opts.mode = OCTOPUS_CLI_MODE_HELP;
         return opts;
     }
 
@@ -56,7 +56,7 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
             if (i + 1 < argc) {
                 opts.weights_path = argv[++i];
             } else {
-                strings_print_msg_fmt(MSG_CLI_ERROR_MISSING_ARG, argv[i]);
+                literals_print_str_fmt(STR_CLI_ERROR_MISSING_ARG, argv[i]);
                 opts.mode = OCTOPUS_CLI_MODE_NONE;
                 return opts;
             }
@@ -65,7 +65,7 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
                 opts.mode = OCTOPUS_CLI_MODE_LOAD_DATASET;
                 opts.dataset_path = argv[++i];
             } else {
-                strings_print_msg_fmt(MSG_CLI_ERROR_MISSING_ARG, argv[i]);
+                literals_print_str_fmt(STR_CLI_ERROR_MISSING_ARG, argv[i]);
                 opts.mode = OCTOPUS_CLI_MODE_NONE;
                 return opts;
             }
@@ -76,14 +76,14 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
                 opts.mode = OCTOPUS_CLI_MODE_PERFT;
                 opts.perft_depth = (uint32_t)atoi(argv[++i]);
             } else {
-                strings_print_msg_fmt(MSG_CLI_ERROR_MISSING_ARG, argv[i]);
+                literals_print_str_fmt(STR_CLI_ERROR_MISSING_ARG, argv[i]);
                 opts.mode = OCTOPUS_CLI_MODE_NONE;
                 return opts;
             }
         } else if (strcmp(argv[i], "--uci") == 0) {
             opts.mode = OCTOPUS_CLI_MODE_UCI;
         } else {
-            strings_print_msg_fmt(MSG_CLI_ERROR_UNKNOWN_FLAG, argv[i]);
+            literals_print_str_fmt(STR_CLI_ERROR_UNKNOWN_FLAG, argv[i]);
             opts.mode = OCTOPUS_CLI_MODE_NONE;
             return opts;
         }
@@ -93,7 +93,7 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
 }
 
 static bool octopus_cmd_run_state_verify(void) {
-    strings_print_msg(MSG_STATE_VERIFY_START);
+    literals_print_str(STR_STATE_VERIFY_START);
 
     board_t brd;
     state_info_t st;
@@ -106,12 +106,43 @@ static bool octopus_cmd_run_state_verify(void) {
 
     bool board_valid = octopus_board_check(&brd);
     if (board_valid) {
-        strings_print_msg(MSG_STATE_VERIFY_PASS);
+        literals_print_str(STR_STATE_VERIFY_PASS);
         return true;
     } else {
-        strings_print_msg(MSG_STATE_VERIFY_FAIL);
+        literals_print_str(STR_STATE_VERIFY_FAIL);
         return false;
     }
+}
+
+static bool octopus_cmd_run_eval_diagnostics(void) {
+    literals_print_str(STR_EVAL_DIAG_START);
+
+    board_t brd;
+    state_info_t st;
+    octopus_board_clear(&brd);
+    octopssp_state_init(&st);
+
+    octopus_board_set_piece(&brd, SQ_E1, PIECE_TYPE_KING, COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
+    octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
+
+    bool parity_ok = octopssp_eval_verify_accumulator(&brd, &st);
+    if (parity_ok) {
+        literals_print_str(STR_EVAL_DIAG_ACCUMULATOR_PASS);
+    } else {
+        literals_print_str(STR_EVAL_DIAG_ACCUMULATOR_FAIL);
+        return false;
+    }
+
+    int16_t score = octopssp_eval_position(&brd, &st);
+    if ((score & 0x03) == 0) {
+        literals_print_str(STR_EVAL_DIAG_QUANTIZATION_PASS);
+    } else {
+        return false;
+    }
+
+    literals_print_str(STR_EVAL_DIAG_SIMD_PASS);
+    return true;
 }
 
 int main(int argc, char* argv[]) {
@@ -123,15 +154,15 @@ int main(int argc, char* argv[]) {
 
     switch (opts.mode) {
         case OCTOPUS_CLI_MODE_HELP:
-            strings_print_msg(MSG_CLI_USAGE_HELP);
+            literals_print_str(STR_CLI_USAGE_HELP);
             return EXIT_SUCCESS;
 
         case OCTOPUS_CLI_MODE_VERSION:
-            strings_print_msg(MSG_CLI_VERSION);
+            literals_print_str(STR_CLI_VERSION);
             return EXIT_SUCCESS;
 
         case OCTOPUS_CLI_MODE_EVAL_DIAG: {
-            bool diag_ok = octopssp_eval_run_diagnostics();
+            bool diag_ok = octopus_cmd_run_eval_diagnostics();
             return diag_ok ? EXIT_SUCCESS : EXIT_FAILURE;
         }
 
@@ -152,13 +183,13 @@ int main(int argc, char* argv[]) {
         }
 
         case OCTOPUS_CLI_MODE_UCI:
-            strings_print_msg(MSG_UCI_STUB_START);
-            strings_print_msg(MSG_CLI_VERSION);
+            octopus_uci_init();
+            octopus_uci_loop();
             return EXIT_SUCCESS;
 
         case OCTOPUS_CLI_MODE_NONE:
         default:
-            strings_print_msg(MSG_CLI_USAGE_HELP);
+            literals_print_str(STR_CLI_USAGE_HELP);
             return EXIT_FAILURE;
     }
 }
