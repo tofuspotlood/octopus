@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/octopssp/include/eval.h - Layer 5: HALFKA NNUE EVALUATION PIPELINE
+ * src/octopssp/include/eval.h - Layer 5: HALFKAv2_HM NNUE EVALUATION PIPELINE
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -12,41 +12,41 @@
 #include <stddef.h>
 #include <stdalign.h>
 
-#if __has_include("types.h")
 #include "types.h"
-#elif __has_include("octopssp/include/types.h")
-#include "octopssp/include/types.h"
-#else
-#include "../types.h"
-#endif
-
-#if __has_include("state_info.h")
 #include "state_info.h"
-#elif __has_include("octopssp/include/state_info.h")
-#include "octopssp/include/state_info.h"
-#else
-#include "../state_info.h"
-#endif
-
-#if __has_include("chess.h")
 #include "chess.h"
-#elif __has_include("octopssp/include/chess.h")
-#include "octopssp/include/chess.h"
-#else
-#include "../chess.h"
-#endif
 
-/* HalfKA NNUE Dimension Constants */
+/* HalfKAv2_hm NNUE Dimension Constants */
 #define EVAL_ACCUMULATOR_SIZE 256
 #define EVAL_L1_SIZE 32
-#define EVAL_K_BUCKETS 8
-#define EVAL_FEATURE_SIZE (768 * EVAL_K_BUCKETS)
+#define K_BUCKETS_V2 32
+#define EVAL_K_BUCKETS K_BUCKETS_V2
+#define EVAL_FEATURE_SIZE (768 * K_BUCKETS_V2)
+
+/* Precomputed 32-Bucket Spatial Factorizer Lookup Table */
+extern const uint16_t halfkav2_factorizer_table[64][14][64];
+
+/* HalfKAv2_hm Factorizer Index Lookup Macro */
+#define HALFKA_V2_ORIENTED_INDEX(sq, piece, king_sq) \
+    (halfkav2_factorizer_table[(king_sq)][(piece)][(sq)])
 
 /* 64-Byte Aligned Dual-Perspective Accumulator Structure */
 typedef struct {
     alignas(64) int16_t accumulation[2][EVAL_ACCUMULATOR_SIZE];
     bool computed[2];
 } eval_accumulator_t;
+
+/* 64-Byte Aligned HalfKAv2_hm Quantized Network Weights Structure */
+typedef struct {
+    alignas(64) int16_t ft_weights[K_BUCKETS_V2 * EVAL_FEATURE_SIZE];
+    alignas(64) int16_t ft_biases[EVAL_ACCUMULATOR_SIZE];
+
+    alignas(64) int8_t  l1_weights[512 * EVAL_L1_SIZE];
+    alignas(64) int32_t l1_biases[EVAL_L1_SIZE];
+
+    alignas(64) int8_t  l2_weights[EVAL_L1_SIZE];
+    int32_t             l2_bias;
+} HalfKAv2_NNUEWeights;
 
 /* Diagnostic & Performance Verification Metrics Structure */
 typedef struct {
@@ -75,7 +75,7 @@ bool octopssp_eval_update_accumulator(const state_info_t* st, eval_accumulator_t
 /* Compares incremental accumulator update parity against fresh recomputation */
 bool octopssp_eval_verify_accumulator(const board_t* brd, const state_info_t* st);
 
-/* Executes standalone Layer 5 HalfKA NNUE self-diagnostic test suite */
+/* Executes standalone Layer 5 HalfKAv2_hm NNUE self-diagnostic test suite */
 bool octopssp_eval_run_diagnostics(void);
 
 /* Processes position/training dataset file and runs evaluation diagnostics */

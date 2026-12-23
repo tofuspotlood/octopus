@@ -51,7 +51,7 @@ MINUTES_ELAPSED := $(shell NOW=$(NOW_SEC); START=$(MONTH_START_SEC); echo $$(( (
 MINUTES_HEX := $(shell printf "%04x" $(MINUTES_ELAPSED) 2>/dev/null || echo "0000")
 RAND_HEX := $(shell od -An -N2 -tx2 /dev/urandom 2>/dev/null | tr -d ' ' | cut -c1-3 2>/dev/null || python3 -c "import random; print('%03x' % random.randint(0, 4095))" 2>/dev/null || echo "000")
 
-BUILD_TAG := $(GIT_BRANCH)-b$(BUILD_NUM)-$(MINUTES_HEX).$(RAND_HEX)$(DIRTY_SUFFIX)
+BUILD_TAG ?= $(GIT_BRANCH)-b$(BUILD_NUM)-$(MINUTES_HEX).$(RAND_HEX)$(DIRTY_SUFFIX)
 
 CFLAGS += -DOCTOPUS_BUILD_TAG=\"$(BUILD_TAG)\"
 
@@ -79,6 +79,7 @@ TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
+TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
 
 # Offline Tooling Source Files
 TOOLS_ZHUNT_SRC   := $(TOOLS_DIR)/zobrist_seed_hunter.c
@@ -105,6 +106,7 @@ TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
 TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
+TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
 
 TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
 TOOLS_ZN6CHK_OBJ  := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
@@ -120,13 +122,14 @@ TEST_TT_BIN       := $(BIN_DIR)/test_tt
 TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
+TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
 
 TOOLS_ZHUNT_BIN   := $(BIN_DIR)/zobrist_seed_hunter
 TOOLS_ZN6CHK_BIN  := $(BIN_DIR)/zobrist_n6_cycle
 
-.PHONY: all engine test test_layer2 test_layer3 test_layer4 tools clean dirs check_templates dist-prepare
+.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 tools clean dirs check_templates dist-prepare build-log
 
-all: dirs engine test_layer2 test_layer3 test_layer4 tools check_templates
+all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 tools check_templates
 
 # Build directories
 dirs:
@@ -187,6 +190,11 @@ $(TEST_PERFT_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(TEST_PERFT_OBJ
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# Link Layer 5 test binary
+$(TEST_EVAL_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_EVAL_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Support tool binaries
 $(TOOLS_ZHUNT_BIN): $(TOOLS_ZHUNT_OBJ)
 	@mkdir -p $(BIN_DIR)
@@ -197,7 +205,7 @@ $(TOOLS_ZN6CHK_BIN): $(TOOLS_ZN6CHK_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 # Target: Build dependencies and run all unit tests in a clean sequence
-test: test_layer2 test_layer3 test_layer4
+test: test_layer2 test_layer3 test_layer4 test_layer5
 	@echo "====================================================="
 	@echo "  Executing OctoPSSP Core Engine Test Suites         "
 	@echo "====================================================="
@@ -209,6 +217,7 @@ test: test_layer2 test_layer3 test_layer4
 	@./$(TEST_MOVEGENS_BIN)
 	@./$(TEST_MOVES_BIN)
 	@./$(TEST_PERFT_BIN)
+	@./$(TEST_EVAL_BIN)
 
 # Target: Build Layer 2 test binaries (compilation only)
 test_layer2: dirs $(TEST_LAYER2_BIN) $(TEST_CHESS_BIN) $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
@@ -218,6 +227,9 @@ test_layer3: dirs $(TEST_TT_BIN)
 
 # Target: Build Layer 4 test binaries (compilation only)
 test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
+
+# Target: Build Layer 5 test binary (compilation only)
+test_layer5: dirs $(TEST_EVAL_BIN)
 
 # Target: Build support tool binaries (compilation only)
 tools: dirs $(TOOLS_ZHUNT_BIN) $(TOOLS_ZN6CHK_BIN)
@@ -234,6 +246,17 @@ check_templates:
 	echo "[+] 64/64 Sub-Generator Labels Validated." || \
 	(echo "[-] ERROR: Label mismatch in movegens_part1_dispatch_tmpl.h!" && exit 1)
 
+# Target: Integrated build logging target with 100% tag-to-filename parity
+build-log:
+	@TAG=$$(if [ -x src/tools/get_build_number.sh ]; then src/tools/get_build_number.sh 2>/dev/null; else echo "$(BUILD_TAG)"; fi); \
+	echo "====================================================="; \
+	echo "  Executing Integrated Build & Log Session          "; \
+	echo "  Build Tag: $${TAG}"; \
+	echo "  Log File : build-$${TAG}.txt"; \
+	echo "====================================================="; \
+	$(MAKE) BUILD_TAG="$${TAG}" clean && \
+	$(MAKE) BUILD_TAG="$${TAG}" -j$$(nproc 2>/dev/null || echo 1) all test 2>&1 | tee -a "build-$${TAG}.txt"
+
 # Target: Freeze BUILD_NUMBER for tarball distribution
 dist-prepare:
 	@echo $(BUILD_NUM) > BUILD_NUMBER
@@ -242,6 +265,6 @@ dist-prepare:
 # Target: Calculate source SHA-256 digests prior to cleaning build tree
 clean:
 	@echo "=== SHA-256 digest[:12] Checksum Audit ==="
-	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f 2>/dev/null | grep -E '\.(c|h|tmpl\.h)$$' | sort)
+	@sha256sum $$(find $(SRC_DIR) $(TESTS_DIR) -type f 2>/dev/null | grep -E '\.(c|h|tmpl\.h)$$' | sort -u)
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 	@echo "Cleaned build artifacts."

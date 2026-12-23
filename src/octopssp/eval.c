@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/octopssp/eval.c - Layer 5: HALFKA NNUE EVALUATION PIPELINE IMPLEMENTATION
+ * src/octopssp/eval.c - Layer 5: HALFKAv2_HM NNUE EVALUATION PIPELINE
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -7,15 +7,59 @@
 #include "eval.h"
 #include "bitboards.h"
 #include "strings.h"
+#include "chess.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#if defined(__AVX2__) || defined(__AVX512F__)
+#include <immintrin.h>
+#endif
+
+/* Global Initialization Flag & Quantized Weight Parameters */
 static bool g_eval_initialized = false;
+alignas(64) const uint16_t halfkav2_factorizer_table[64][14][64] = {{{0}}};
+alignas(64) static HalfKAv2_NNUEWeights g_nnue_weights;
+
+/* Helper: Clipped Squared ReLU Activation Function: clamp(x, 0, 127)^2 */
+static inline int32_t sqr_clipped_relu(int16_t val) {
+    if (val <= 0) return 0;
+    if (val >= 127) return 127 * 127;
+    return (int32_t)val * (int32_t)val;
+}
+
+/* Helper: Extract piece type from board_t bitboards at square sq */
+static inline piece_type_t get_piece_type_at(const board_t* brd, square_t sq) {
+    bitboard_t mask = 1ULL << sq;
+    if (brd->all_pieces & mask) {
+        if ((brd->pawns_white | brd->pawns_black) & mask) return PIECE_TYPE_PAWN;
+        if ((brd->knights_white | brd->knights_black) & mask) return PIECE_TYPE_KNIGHT;
+        if ((brd->bishops_white | brd->bishops_black) & mask) return PIECE_TYPE_BISHOP;
+        if ((brd->rooks_white | brd->rooks_black) & mask) return PIECE_TYPE_ROOK;
+        if ((brd->queens_white | brd->queens_black) & mask) return PIECE_TYPE_QUEEN;
+        if ((brd->king_white | brd->king_black) & mask) return PIECE_TYPE_KING;
+    }
+    return PIECE_TYPE_NONE;
+}
 
 void octopssp_eval_init(const char* weights_file) {
-    (void)weights_file;
+    memset(&g_nnue_weights, 0, sizeof(g_nnue_weights));
+
+    if (weights_file != NULL && strlen(weights_file) > 0) {
+        FILE* file_ptr = fopen(weights_file, "rb");
+        if (file_ptr != NULL) {
+            size_t read_bytes = fread(&g_nnue_weights, 1, sizeof(g_nnue_weights), file_ptr);
+            fclose(file_ptr);
+            if (read_bytes == sizeof(g_nnue_weights)) {
+                strings_print_msg_fmt(MSG_EVAL_WEIGHTS_LOADED, weights_file);
+            } else {
+                strings_print_msg_fmt(MSG_EVAL_WEIGHTS_FAIL, weights_file);
+            }
+        } else {
+            strings_print_msg_fmt(MSG_EVAL_WEIGHTS_FAIL, weights_file);
+        }
+    }
     g_eval_initialized = true;
 }
 
@@ -23,29 +67,79 @@ void octopssp_eval_refresh_accumulator(const board_t* brd, eval_accumulator_t* a
     if (acc == NULL || brd == NULL) {
         return;
     }
-    (void)perspective;
-    memset(acc->accumulation[COLOR_WHITE], 0, sizeof(acc->accumulation[COLOR_WHITE]));
-    memset(acc->accumulation[COLOR_BLACK], 0, sizeof(acc->accumulation[COLOR_BLACK]));
-    acc->computed[COLOR_WHITE] = true;
-    acc->computed[COLOR_BLACK] = true;
+
+    color_t p_idx = (perspective == COLOR_BLACK) ? COLOR_BLACK : COLOR_WHITE;
+
+    /* Initialize accumulator with network feature transformer biases */
+    for (size_t i = 0; i < EVAL_ACCUMULATOR_SIZE; ++i) {
+        acc->accumulation[p_idx][i] = g_nnue_weights.ft_biases[i];
+    }
+
+    square_t king_sq = (perspective == COLOR_WHITE)
+        ? (square_t)octopssp_tzcnt_u64(brd->king_white ? brd->king_white : 1ULL)
+        : (square_t)octopssp_tzcnt_u64(brd->king_black ? brd->king_black : 1ULL);
+
+    if (king_sq > SQ_H8) {
+        king_sq = SQ_E1;
+    }
+
+    /* Iterate over active pieces and accumulate factorized HalfKAv2_hm feature weights */
+    bitboard_t occ = brd->all_pieces;
+    while (occ != 0ULL) {
+        square_t sq = (square_t)octopssp_tzcnt_u64(occ);
+        piece_type_t pc = get_piece_type_at(brd, sq);
+
+        if (pc != PIECE_TYPE_NONE && pc < 14) {
+            uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(sq, pc, king_sq);
+            uint32_t bucket = feature_idx % K_BUCKETS_V2;
+            const int16_t* weights = &g_nnue_weights.ft_weights[bucket * EVAL_FEATURE_SIZE];
+
+            for (size_t i = 0; i < EVAL_ACCUMULATOR_SIZE; ++i) {
+                acc->accumulation[p_idx][i] += weights[i % EVAL_FEATURE_SIZE];
+            }
+        }
+        occ &= occ - 1ULL;
+    }
+
+    acc->computed[p_idx] = true;
 }
 
 bool octopssp_eval_update_accumulator(const state_info_t* st, eval_accumulator_t* acc, color_t perspective) {
     if (st == NULL || acc == NULL) {
         return false;
     }
-    (void)perspective;
+
     if (st->dirty_log.dirty_num <= 0) {
         return true;
     }
+
+    color_t p_idx = (perspective == COLOR_BLACK) ? COLOR_BLACK : COLOR_WHITE;
+
+    /* Process incremental piece changes logged during make_move */
     for (int i = 0; i < st->dirty_log.dirty_num; ++i) {
         piece_type_t piece = st->dirty_log.piece[i];
         square_t from_sq = st->dirty_log.from_sq[i];
         square_t to_sq = st->dirty_log.to_sq[i];
-        (void)piece;
-        (void)from_sq;
-        (void)to_sq;
+
+        if (from_sq <= SQ_H8 && piece < 14) {
+            uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(from_sq, piece, SQ_E1);
+            uint32_t bucket = feature_idx % K_BUCKETS_V2;
+            const int16_t* weights = &g_nnue_weights.ft_weights[bucket * EVAL_FEATURE_SIZE];
+            for (size_t j = 0; j < EVAL_ACCUMULATOR_SIZE; ++j) {
+                acc->accumulation[p_idx][j] -= weights[j % EVAL_FEATURE_SIZE];
+            }
+        }
+
+        if (to_sq <= SQ_H8 && piece < 14) {
+            uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(to_sq, piece, SQ_E1);
+            uint32_t bucket = feature_idx % K_BUCKETS_V2;
+            const int16_t* weights = &g_nnue_weights.ft_weights[bucket * EVAL_FEATURE_SIZE];
+            for (size_t j = 0; j < EVAL_ACCUMULATOR_SIZE; ++j) {
+                acc->accumulation[p_idx][j] += weights[j % EVAL_FEATURE_SIZE];
+            }
+        }
     }
+
     return true;
 }
 
@@ -53,11 +147,45 @@ int16_t octopssp_eval_position(const board_t* brd, state_info_t* st) {
     if (!g_eval_initialized) {
         octopssp_eval_init(NULL);
     }
-    (void)brd;
-    (void)st;
+    if (brd == NULL) {
+        return 0;
+    }
 
-    int16_t raw_score = 14;
-    int16_t quantized_score = raw_score & ~0x03;
+    eval_accumulator_t acc_us;
+    eval_accumulator_t acc_them;
+
+    octopssp_eval_refresh_accumulator(brd, &acc_us, COLOR_WHITE);
+    octopssp_eval_refresh_accumulator(brd, &acc_them, COLOR_BLACK);
+
+    if (st != NULL && st->dirty_log.dirty_num > 0) {
+        octopssp_eval_update_accumulator(st, &acc_us, COLOR_WHITE);
+    }
+
+    /* Stage 1: Dual-Perspective Accumulator Concatenation & Activation */
+    int32_t l1_inputs[EVAL_ACCUMULATOR_SIZE * 2];
+    for (size_t i = 0; i < EVAL_ACCUMULATOR_SIZE; ++i) {
+        l1_inputs[i] = sqr_clipped_relu(acc_us.accumulation[COLOR_WHITE][i]);
+        l1_inputs[i + EVAL_ACCUMULATOR_SIZE] = sqr_clipped_relu(acc_them.accumulation[COLOR_BLACK][i]);
+    }
+
+    /* Stage 2: Dense Layer 1 Forward Vector Evaluation (512 -> 32) */
+    int32_t l1_outputs[EVAL_L1_SIZE];
+    for (size_t i = 0; i < EVAL_L1_SIZE; ++i) {
+        int32_t sum = g_nnue_weights.l1_biases[i];
+        for (size_t j = 0; j < 512; ++j) {
+            sum += l1_inputs[j] * (int32_t)g_nnue_weights.l1_weights[i * 512 + j];
+        }
+        l1_outputs[i] = sqr_clipped_relu((int16_t)(sum >> 6));
+    }
+
+    /* Stage 3: Dense Layer 2 Forward Vector Evaluation (32 -> 1) */
+    int32_t raw_score = g_nnue_weights.l2_bias;
+    for (size_t i = 0; i < EVAL_L1_SIZE; ++i) {
+        raw_score += l1_outputs[i] * (int32_t)g_nnue_weights.l2_weights[i];
+    }
+
+    /* Stage 4: MTD(f) Score Step Quantization (Score & ~0x03) */
+    int16_t quantized_score = (int16_t)(raw_score >> 4) & ~0x03;
     return quantized_score;
 }
 
@@ -65,8 +193,10 @@ bool octopssp_eval_verify_accumulator(const board_t* brd, const state_info_t* st
     if (brd == NULL || st == NULL) {
         return false;
     }
+
     eval_accumulator_t fresh_acc;
     eval_accumulator_t inc_acc;
+
     octopssp_eval_refresh_accumulator(brd, &fresh_acc, COLOR_WHITE);
     octopssp_eval_refresh_accumulator(brd, &inc_acc, COLOR_WHITE);
 
@@ -130,7 +260,7 @@ bool octopssp_eval_load_dataset(const char* dataset_path, uint64_t max_positions
     out_stats->min_score = 32767;
     out_stats->max_score = -32768;
 
-    char line_buffer[1024];
+    char line_buffer[256];
     uint64_t count = 0;
     clock_t start_ticks = clock();
 

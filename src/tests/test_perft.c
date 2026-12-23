@@ -520,7 +520,9 @@ static void run_perft_suite(void) {
     printf("  OctoPSSP Layer 4C: Multi-Depth Perft Suite\n");
     printf("=====================================================\n");
 
+#if defined(DEBUG)
     clock_t start_time = clock();
+#endif
 
     board_t brd;
     state_info_t st;
@@ -594,16 +596,17 @@ static void run_perft_suite(void) {
     ASSERT_PERFT(164075551ULL, perft_driver(&brd, &st, 5, active_color), "Position 6 Depth 5");
 #endif
 
+    printf("\n=====================================================\n");
+    printf("  Results: %d / %d tests passed (%s)\n",
+           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
+#if defined(DEBUG)
     clock_t end_time = clock();
     double elapsed_sec = (double)(end_time - start_time) / CLOCKS_PER_SEC;
     double nps = (elapsed_sec > 0.0) ? ((double)total_nodes_all_tests / elapsed_sec) : 0.0;
-
-    printf("\n=====================================================\n");
-    printf("  Results: %d / %d perft tests passed (%s)\n",
-           tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("  Total perft nodes evaluated: %llu\n", (unsigned long long)total_nodes_all_tests);
     printf("  Total execution time       : %.4f s\n", elapsed_sec);
     printf("  Average NPS                : %.2f MNPS (%.0f NPS)\n", nps / 1e6, nps);
+#endif
     printf("=====================================================\n");
 }
 
