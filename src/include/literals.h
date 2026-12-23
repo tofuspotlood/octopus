@@ -1,0 +1,67 @@
+/* =========================================================================
+ * src/literals.h - Centralized String & Localization Literals Catalog
+ * Project: Octopus Ecosystem / OctoPSSP Search Kernel
+ * Standard: C11 (-std=c11)
+ * ========================================================================= */
+
+#ifndef OCTOPUS_LITERALS_H
+#define OCTOPUS_LITERALS_H
+
+#include <stdarg.h>
+#include <stdbool.h>
+
+#ifndef OCTOPUS_BUILD_TAG
+#define OCTOPUS_BUILD_TAG "dist-b0-0000.000"
+#endif
+
+typedef enum {
+    /* CLI Framework & Initialization Strings */
+    STR_CLI_USAGE_HELP = 0,
+    STR_CLI_VERSION,
+    STR_CLI_ERROR_UNKNOWN_FLAG,
+    STR_CLI_ERROR_MISSING_ARG,
+
+    /* NNUE Layer 5 Diagnostic Strings */
+    STR_EVAL_DIAG_START,
+    STR_EVAL_DIAG_ACCUMULATOR_PASS,
+    STR_EVAL_DIAG_ACCUMULATOR_FAIL,
+    STR_EVAL_DIAG_SIMD_PASS,
+    STR_EVAL_DIAG_QUANTIZATION_PASS,
+    STR_EVAL_WEIGHTS_LOADED,
+    STR_EVAL_WEIGHTS_FAIL,
+    STR_EVAL_DATASET_START,
+    STR_EVAL_DATASET_SUMMARY,
+    STR_EVAL_DATASET_FAIL,
+
+    /* State Verification Strings */
+    STR_STATE_VERIFY_START,
+    STR_STATE_VERIFY_PASS,
+    STR_STATE_VERIFY_FAIL,
+
+    /* UCI Protocol Strings */
+    STR_UCI_ID_NAME,
+    STR_UCI_ID_AUTHOR,
+    STR_UCI_OK,
+    STR_UCI_READY_OK,
+    STR_UCI_UNKNOWN_COMMAND,
+
+    /* UCI Options Definitions */
+    STR_OPTION_HASH,
+    STR_OPTION_THREADS,
+    STR_OPTION_OWN_BOOK,
+    STR_OPTION_BOOK_DEPTH,
+
+    /* Array Bounds Guard */
+    STR_COUNT
+} str_id_t;
+
+/* Retrieves raw string literal pointer by string ID */
+const char* literals_get_str(str_id_t str_id);
+
+/* Directly prints plain string literal to standard output */
+void literals_print_str(str_id_t str_id);
+
+/* Formatted string printer supporting printf-style arguments */
+void literals_print_str_fmt(str_id_t str_id, ...);
+
+#endif /* OCTOPUS_LITERALS_H */
