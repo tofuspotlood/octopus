@@ -51,7 +51,7 @@ MINUTES_ELAPSED := $(shell NOW=$(NOW_SEC); START=$(MONTH_START_SEC); echo $$(( (
 MINUTES_HEX := $(shell printf "%04x" $(MINUTES_ELAPSED) 2>/dev/null || echo "0000")
 RAND_HEX := $(shell od -An -N2 -tx2 /dev/urandom 2>/dev/null | tr -d ' ' | cut -c1-3 2>/dev/null || python3 -c "import random; print('%03x' % random.randint(0, 4095))" 2>/dev/null || echo "000")
 
-BUILD_TAG := $(GIT_BRANCH)-b$(BUILD_NUM)-$(MINUTES_HEX).$(RAND_HEX)$(DIRTY_SUFFIX)
+BUILD_TAG ?= $(GIT_BRANCH)-b$(BUILD_NUM)-$(MINUTES_HEX).$(RAND_HEX)$(DIRTY_SUFFIX)
 
 CFLAGS += -DOCTOPUS_BUILD_TAG=\"$(BUILD_TAG)\"
 
