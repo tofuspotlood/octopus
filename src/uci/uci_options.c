@@ -29,15 +29,21 @@ void octopus_uci_options_init_defaults(void) {
 void octopus_uci_print_options(void) {
     literals_print_str(STR_OPTION_HASH);
     literals_print_str(STR_OPTION_THREADS);
+    literals_print_str(STR_OPTION_SYZYGY_PATH);
     literals_print_str(STR_OPTION_OWN_BOOK);
     literals_print_str(STR_OPTION_BOOK_DEPTH);
 }
 
-void octopus_uci_cmd_setoption(char* args_str) {
+void octopus_uci_cmd_setoption(const char* args_str) {
     if (!args_str || strlen(args_str) == 0) return;
 
+    /* Make writable local copy of args_str to guarantee const-safety and prevent SIGSEGV on string literals */
+    char args_copy[1024];
+    strncpy(args_copy, args_str, sizeof(args_copy) - 1);
+    args_copy[sizeof(args_copy) - 1] = '\0';
+
     /* Expecting format: name <OptionName> [value <OptionValue>] */
-    char* name_tok = strstr(args_str, "name ");
+    char* name_tok = strstr(args_copy, "name ");
     if (!name_tok) return;
 
     char* name_start = name_tok + 5;

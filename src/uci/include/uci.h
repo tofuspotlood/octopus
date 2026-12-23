@@ -34,7 +34,7 @@ void octopus_uci_init(void);
 /* Primary interactive UCI command loop (non-blocking stdin polling) */
 void octopus_uci_loop(void);
 
-/* Single command dispatcher line parser */
-void octopus_uci_execute_line(char* line_buf);
+/* Single command dispatcher line parser (const-safe) */
+void octopus_uci_execute_line(const char* line_buf);
 
 #endif /* OCTOPUS_UCI_H */

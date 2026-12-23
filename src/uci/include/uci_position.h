@@ -32,7 +32,7 @@ void octopus_fen_export(const board_t* brd, const state_info_t* st, char* out_bu
 /* Recalculates full 792-key Zobrist hash signature from scratch */
 uint64_t octopus_zobrist_calculate(const board_t* brd, const state_info_t* st);
 
-/* Processes UCI 'position' command token stream */
-void octopus_uci_cmd_position(char* args_str);
+/* Processes UCI 'position' command token stream (const-safe) */
+void octopus_uci_cmd_position(const char* args_str);
 
 #endif /* OCTOPUS_UCI_POSITION_H */

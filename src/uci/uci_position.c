@@ -281,22 +281,27 @@ void octopus_fen_export(const board_t* brd, const state_info_t* st, char* out_bu
              st->halfmove_clock, fullmove);
 }
 
-void octopus_uci_cmd_position(char* args_str) {
+void octopus_uci_cmd_position(const char* args_str) {
     if (!args_str) return;
 
     uci_state_t* state = octopus_uci_get_state();
     if (!state) return;
 
-    char* moves_pos = strstr(args_str, "moves");
+    /* Make writable local copy of args_str to guarantee const-safety and prevent SIGSEGV on string literals */
+    char args_copy[2048];
+    strncpy(args_copy, args_str, sizeof(args_copy) - 1);
+    args_copy[sizeof(args_copy) - 1] = '\0';
+
+    char* moves_pos = strstr(args_copy, "moves");
     char position_head[512];
 
     if (moves_pos) {
-        size_t head_len = (size_t)(moves_pos - args_str);
+        size_t head_len = (size_t)(moves_pos - args_copy);
         if (head_len >= sizeof(position_head)) head_len = sizeof(position_head) - 1;
-        strncpy(position_head, args_str, head_len);
+        strncpy(position_head, args_copy, head_len);
         position_head[head_len] = '\0';
     } else {
-        strncpy(position_head, args_str, sizeof(position_head) - 1);
+        strncpy(position_head, args_copy, sizeof(position_head) - 1);
         position_head[sizeof(position_head) - 1] = '\0';
     }
 

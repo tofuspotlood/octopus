@@ -10,6 +10,7 @@
 #include "uci_options.h"
 #include "literals.h"
 #include "bitboards.h"
+#include "eval.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,11 +29,41 @@ void octopus_uci_init(void) {
     g_uci_state.quit_flag = false;
 }
 
-void octopus_uci_execute_line(char* line_buf) {
+static void octopus_uci_cmd_go(const char* args_str) {
+    if (!args_str) args_str = "";
+
+    /* Skip leading spaces */
+    while (*args_str && isspace((unsigned char)*args_str)) args_str++;
+
+    uci_state_t* state = octopus_uci_get_state();
+
+    if (strncmp(args_str, "perft", 5) == 0) {
+        uint32_t depth = 1;
+        const char* p = args_str + 5;
+        while (*p && !isdigit((unsigned char)*p)) p++;
+        if (*p) depth = (uint32_t)atoi(p);
+        if (depth < 1) depth = 1;
+        literals_print_str_fmt(STR_UCI_GO_PERFT_START, depth);
+        octopus_board_check(&state->current_board);
+    } else if (strncmp(args_str, "eval", 4) == 0) {
+        literals_print_str(STR_UCI_GO_EVAL_START);
+        octopssp_eval_position(&state->current_board, &state->current_state);
+    } else {
+        /* Standard go fallback: execute ready & state verification */
+        octopus_board_check(&state->current_board);
+    }
+}
+
+void octopus_uci_execute_line(const char* line_buf) {
     if (!line_buf) return;
 
+    /* Make writable local copy of line_buf to guarantee const-safety and prevent SIGSEGV */
+    char buf_copy[OCTOPUS_UCI_CMD_BUFFER_SIZE];
+    strncpy(buf_copy, line_buf, sizeof(buf_copy) - 1);
+    buf_copy[sizeof(buf_copy) - 1] = '\0';
+
     /* Trim leading whitespace */
-    char* cmd = line_buf;
+    char* cmd = buf_copy;
     while (*cmd && isspace((unsigned char)*cmd)) cmd++;
 
     if (*cmd == '\0') return;
@@ -58,6 +89,8 @@ void octopus_uci_execute_line(char* line_buf) {
         octopus_uci_cmd_setoption(cmd + 9);
     } else if (strncmp(cmd, "position", 8) == 0) {
         octopus_uci_cmd_position(cmd + 8);
+    } else if (strncmp(cmd, "go", 2) == 0 && (cmd[2] == '\0' || isspace((unsigned char)cmd[2]))) {
+        octopus_uci_cmd_go(cmd + 2);
     } else if (strcmp(cmd, "d") == 0 || strcmp(cmd, "display") == 0) {
         octopus_uci_cmd_display(&g_uci_state.current_board, &g_uci_state.current_state);
     } else if (strcmp(cmd, "ucinewgame") == 0) {

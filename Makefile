@@ -82,6 +82,7 @@ TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
 TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
+TEST_UCI_SRC      := $(TESTS_DIR)/test_uci.c
 
 # Offline Tooling Source Files
 TOOLS_ZHUNT_SRC   := $(TOOLS_DIR)/zobrist_seed_hunter.c
@@ -110,6 +111,7 @@ TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
 TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
+TEST_UCI_OBJ      := $(BUILD_DIR)/tests/test_uci.o
 
 TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
 TOOLS_ZN6CHK_OBJ  := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
@@ -126,13 +128,14 @@ TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
 TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
+TEST_UCI_BIN      := $(BIN_DIR)/test_uci
 
 TOOLS_ZHUNT_BIN   := $(BIN_DIR)/zobrist_seed_hunter
 TOOLS_ZN6CHK_BIN  := $(BIN_DIR)/zobrist_n6_cycle
 
-.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 tools clean dirs check_templates dist-prepare build-log
+.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools clean dirs check_templates dist-prepare build-log
 
-all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 tools check_templates
+all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools check_templates
 
 # Build directories
 dirs:
@@ -198,6 +201,11 @@ $(TEST_EVAL_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_EVAL_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# Link Layer 7 test binary
+$(TEST_UCI_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER7_OBJS) $(TEST_UCI_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Support tool binaries
 $(TOOLS_ZHUNT_BIN): $(TOOLS_ZHUNT_OBJ)
 	@mkdir -p $(BIN_DIR)
@@ -208,7 +216,7 @@ $(TOOLS_ZN6CHK_BIN): $(TOOLS_ZN6CHK_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 # Target: Build dependencies and run all unit tests in a clean sequence
-test: test_layer2 test_layer3 test_layer4 test_layer5
+test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer7
 	@echo "====================================================="
 	@echo "  Executing OctoPSSP Core Engine Test Suites         "
 	@echo "====================================================="
@@ -221,6 +229,7 @@ test: test_layer2 test_layer3 test_layer4 test_layer5
 	@./$(TEST_MOVES_BIN)
 	@./$(TEST_PERFT_BIN)
 	@./$(TEST_EVAL_BIN)
+	@./$(TEST_UCI_BIN)
 
 # Target: Build Layer 2 test binaries (compilation only)
 test_layer2: dirs $(TEST_LAYER2_BIN) $(TEST_CHESS_BIN) $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
@@ -233,6 +242,9 @@ test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
 
 # Target: Build Layer 5 test binary (compilation only)
 test_layer5: dirs $(TEST_EVAL_BIN)
+
+# Target: Build Layer 7 test binary (compilation only)
+test_layer7: dirs $(TEST_UCI_BIN)
 
 # Target: Build support tool binaries (compilation only)
 tools: dirs $(TOOLS_ZHUNT_BIN) $(TOOLS_ZN6CHK_BIN)

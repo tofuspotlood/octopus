@@ -34,13 +34,12 @@ typedef struct {
 
 static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
     octopus_cli_options_t opts;
-    opts.mode = OCTOPUS_CLI_MODE_NONE;
+    opts.mode = OCTOPUS_CLI_MODE_UCI; /* Default to UCI gateway mode for bare invocations */
     opts.dataset_path = NULL;
     opts.weights_path = NULL;
     opts.perft_depth = 1;
 
     if (argc <= 1) {
-        opts.mode = OCTOPUS_CLI_MODE_HELP;
         return opts;
     }
 

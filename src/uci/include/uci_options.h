@@ -25,8 +25,8 @@ uci_options_t* octopus_uci_get_options(void);
 /* Resets options to default specification limits */
 void octopus_uci_options_init_defaults(void);
 
-/* Processes UCI 'setoption' command strings */
-void octopus_uci_cmd_setoption(char* args_str);
+/* Processes UCI 'setoption' command strings (const-safe) */
+void octopus_uci_cmd_setoption(const char* args_str);
 
 /* Outputs formatted UCI option definitions to stdout via string catalog */
 void octopus_uci_print_options(void);

@@ -6,10 +6,20 @@
 
 /* CLI Framework & Initialization Strings */
 DEFINE_STR(STR_CLI_USAGE_HELP,
-           "Octopus Chess Engine CLI\nUsage: octopus [options]\n")
+           "Octopus Chess Engine\n"
+           "Usage: octopus [options]\n\n"
+           "Options:\n"
+           "  -h, --help               Display this help message and exit\n"
+           "  -v, --version            Display engine version and author information\n"
+           "      --uci                Launch interactive Universal Chess Interface (UCI) gateway\n"
+           "      --eval-diag          Run NNUE evaluation diagnostic suite\n"
+           "      --eval-weights <path> Specify path to NNUE binary weights file\n"
+           "      --load-dataset <path> Ingest and verify position evaluation dataset (.binpack)\n"
+           "      --verify-state       Run structural invariant checks on board state\n"
+           "      --perft <depth>      Execute perft move generation benchmark to specified depth\n")
 
 DEFINE_STR(STR_CLI_VERSION,
-           "id name Octopus " OCTOPUS_BUILD_TAG "\nid author OctoPSSP Development Team\n")
+           "id name Octopus " OCTOPUS_BUILD_TAG "\nid author Octopus Development Team\n")
 
 DEFINE_STR(STR_CLI_ERROR_UNKNOWN_FLAG,
            "[ERROR] Unknown CLI flag '%s'. Use --help for usage.\n")
@@ -70,7 +80,7 @@ DEFINE_STR(STR_UCI_ID_NAME,
            "id name Octopus " OCTOPUS_BUILD_TAG "\n")
 
 DEFINE_STR(STR_UCI_ID_AUTHOR,
-           "id author OctoPSSP Development Team\n")
+           "id author Octopus Development Team\n")
 
 DEFINE_STR(STR_UCI_OK,
            "uciok\n")
@@ -81,12 +91,21 @@ DEFINE_STR(STR_UCI_READY_OK,
 DEFINE_STR(STR_UCI_UNKNOWN_COMMAND,
            "info string Unknown command\n")
 
+DEFINE_STR(STR_UCI_GO_PERFT_START,
+           "[INFO] Executing perft benchmark (depth=%u)...\n")
+
+DEFINE_STR(STR_UCI_GO_EVAL_START,
+           "[INFO] Running Layer 5 HalfKAv2_hm NNUE evaluation...\n")
+
 /* UCI Option Lines */
 DEFINE_STR(STR_OPTION_HASH,
            "option name Hash type spin default 32 min 1 max 131072\n")
 
 DEFINE_STR(STR_OPTION_THREADS,
            "option name Threads type spin default 16 min 1 max 128\n")
+
+DEFINE_STR(STR_OPTION_SYZYGY_PATH,
+           "option name SyzygyPath type string default <empty>\n")
 
 DEFINE_STR(STR_OPTION_OWN_BOOK,
            "option name OwnBook type check default true\n")

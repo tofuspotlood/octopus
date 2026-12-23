@@ -35,11 +35,56 @@ This document serves as the authoritative, binding directive for all human devel
   grep -E "leaves_king_in_check|in_check|checkers|king_attacks|PIECE_TYPE_KING" src/octopssp/templates/makemove_tmpl.h
   ```
 
+### Caller-Side Pre-Condition & `board_t` Structural Integrity Contract (Layer 5/6 Handoff Specification)
+To uphold domain separation, higher layers (Layer 5 Evaluation, Layer 6 Search Dispatch, and Test Drivers like `test_perft.c`) MUST guarantee that every `board_t` instance, `state_info_t` frame, and scalar `move_t` parameter passed down to Layer 4 satisfies the following exhaustive structural criteria *prior* to calling `octopssp_make_move` or invoking MovePicker generators:
+
+1. **Dual-Perspective Piece Disjointness & Occupancy Integrity**:
+   - Friendly and opposing piece bitboards MUST be strictly disjoint: `(brd->PLAYER(all_pieces) & brd->OPPONENT(all_pieces)) == 0ULL`.
+   - Master occupancy parity: `brd->all_pieces == (brd->PLAYER(all_pieces) | brd->OPPONENT(all_pieces))`.
+   - Color piece bitboard unions MUST equal player occupancies: `brd->PLAYER(all_pieces) == (brd->PLAYER(pawns) | brd->PLAYER(knights) | brd->PLAYER(bishops) | brd->PLAYER(rooks) | brd->PLAYER(queens) | brd->PLAYER(king))`.
+   - Exactly one King bit set per side: `octopssp_popcount_u64(brd->white_king) == 1` and `octopssp_popcount_u64(brd->black_king) == 1`.
+
+2. **Rotated Line-Slicing Occupancy Synchronization**:
+   - `file_pieces`, `a1h8_pieces`, and `a8h1_pieces` MUST be 100% synchronized with `all_pieces` across all 64 squares using zero-arithmetic line slicing masks (`file_lomask`, `a1h8_lomask`, `a8h1_lomask`).
+
+3. **Dual-Perspective Attack Coverage & Pin Metadata**:
+   - `brd->PLAYER(all_attacks)` and `brd->OPPONENT(all_attacks)` MUST be updated to reflect valid piece coverage.
+   - `st->pinned_pieces` and `st->pin_ray` MUST be calculated at node entry prior to pseudo-legal move dispatch.
+   - `st->checkers` MUST accurately reflect enemy pieces directly attacking the active player's King.
+
+4. **Scalar 16-Bit PACKED Move Bitfield Boundaries**:
+   - `UNPACK_MOVE_FROM(move)` in [0, 63] (SQ_A1 to SQ_H8).
+   - `UNPACK_MOVE_TO(move)` in [0, 63] (SQ_A1 to SQ_H8).
+   - `UNPACK_MOVE_FROM(move) != UNPACK_MOVE_TO(move)`.
+   - `(1ULL << UNPACK_MOVE_FROM(move)) & brd->PLAYER(all_pieces) != 0ULL` (Origin square MUST hold an active friendly piece).
+   - `(1ULL << UNPACK_MOVE_TO(move)) & brd->PLAYER(all_pieces) == 0ULL` (Destination square MUST NOT hold a friendly piece; zero self-captures).
+   - Move does NOT capture an enemy King (`UNPACK_MOVE_TO(move) != _tzcnt_u64(brd->OPPONENT(king))`).
+   - Move does NOT leave or place the active player's King in check (`leaves_king_in_check == false`).
+
+5. **State Info & Zobrist Synchronization**:
+   - `st->zobrist` MUST match the exact 64-bit Zobrist hash across all 792 static keys for the current board state.
+   - `st->previous` MUST point to a valid parent ply state frame on the search stack.
+
+### Test Harness Responsibility & Tested-Code Non-Poisoning Contract
+* **Strict Separation of Test vs. Tested Responsibility**: The codebase being tested (e.g., Layer 4 `make_move`) MUST NEVER be polluted, modified, or equipped with defensive scaffolding to check whether it is being tested properly by a test harness or caller module.
+* **No Defensive Poisoning for Test Harness Deficiencies**: If a test harness (such as `test_perft.c` or a unit test runner) fails to properly execute initialization or setup routines (such as omitting `octopssp_prep_stage2_movegens` / `octopssp_prep_stage3_movegens`), resulting in invalid state or pseudo-legal move generation (e.g., emitting King captures), modifying `make_move` to handle King captures or invalid moves is strictly PROHIBITED.
+* **Mandatory Test Harness Audit**: When state desynchronizations, assertions, or unexpected inputs occur during test execution, developer and AI coding agents MUST cross-examine and fix the test harness setup (`test_perft.c` driver loops, setup calls, and caller pre-conditions) rather than altering the tested module.
+
+### Universal Lower-Layer Immutability & Architectural Reassessment Directive
+* **Lower-Layer Immutability Invariant**: When developing or refactoring code within a given layer $N$ in the 7-layer compilation hierarchy (Layers 1–7), all underlying dependency layers ($1 \dots N-1$) MUST be assumed strictly **FROZEN**. Higher-level features, helper routines, or state transformations MUST be implemented within the higher layer requiring them, without retro-fitting new parameters, state checks, or conditional logic into lower-layer headers or implementation files.
+* **Architectural Reassessment Gate**: If implementing a required capability strictly within higher layer $N$ forces an anti-pattern, causes duplicate state calculations, or introduces severe performance penalties, direct modification of lower layers ($1 \dots N-1$) is strictly PROHIBITED until a formal **Architectural Reassessment Proposal** is submitted and approved. Lower-layer modifications MUST be audited against microarchitectural invariants (L1i cache footprint, register allocation, zero-branching contracts, and dedicated unit test suite parity) before approval.
+
 ### Layer 6 Search Function Invariant
 * Main search functions (including `mtd_search`) MUST strictly be passed legal board positions to avoid recursive legality checking overhead.
 
 ### Zobrist Table Contract
 * The Zobrist key structure strictly contains **792** unique 64-bit keys (due to perspective split eliminating side-to-move key requirement). References to 793 keys are incorrect.
+
+### Layer 7 Documentation & Protocol Synchronization Invariant
+* **Single Source of Truth Maintenance**: `uci-protocol-and-octopus-commands.md` serves as the authoritative interface reference for all supported UCI commands, engine options, extended console parameters, and CLI operational flags.
+* **Mandatory Parity Rule**: Whenever a human developer or AI coding agent adds, modifies, deprecates, or alters any UCI command handler (`src/uci/uci.c`), engine option registration (`src/uci/uci_options.c`), or CLI flag (`src/octopus.c`), they MUST update `uci-protocol-and-octopus-commands.md` in the exact same turn.
+* **Strict Implementation-Only Invariant**: `uci-protocol-and-octopus-commands.md` MUST strictly catalog only commands, options, and features that are fully implemented and functional in the active compilation baseline. Unimplemented stubs, future specifications, or un-hooked features MUST be omitted until their C11 implementation is completed.
+* **Taxonomy & Standard Compliance Integrity**: A clear taxonomy separation MUST be preserved between `[Native UCI]` standard protocol elements and `[Octopus Extension]` custom options, interactive console commands, and CLI execution flags.
 
 ---
 
@@ -58,10 +103,13 @@ All development, artifact generation, and CI/CD audit flows MUST strictly adhere
 * Maintenance tasks MUST verify a **three-point parity match**:
   $$\text{Chat Post Digest} \equiv \text{Downloaded Local File Digest} \equiv \text{Make Clean Log Digest}$$
 
+### Studio Artifact Naming & Git Parity Invariant
+* **Exact Filename Alignment (No `-v*` Suffixes)**: All file artifacts published to the Studio panel (`/workspace/out/`) MUST use exact, unversioned filenames matching their corresponding source files in the local repository build environment (e.g., `AGENTS.md`, `L7_OPS-UCI.md`, `uci.c`, `uci-protocol-and-octopus-commands.md`). Explicit version suffixes such as `-v2`, `-v3`, or `-v4` MUST NOT be appended to filenames, as they conflict with local git version control tracking. The latest build output file in the notebook sources provides the canonical baseline for filename alignment.
+
 ---
 
 ## 5. Differential Debugging & Non-Speculation Directive
 
-* **No Speculative Patching**: When perft node counts diverge or state assertions fire, agents MUST NOT guess or invent ad-hoc legality conditions.
+* **No Speculative Patching**: When perft node counts diverge or state assertions fire, agents MUST NOT guess or invent ad-hoc legality conditions or defensive code inside lower-level modules.
 * **Root-Branch Divide Diffing**: Perft discrepancies MUST be isolated by diffing the 48 root-move `perft_divide` node counts against canonical Stockfish tables to locate the exact branch divergence.
 * **Deterministic Oracle Testing**: Higher layers (e.g., Layer 5 NNUE accumulators) MUST be verified using standalone differential fuzzers comparing incremental updates against full recomputation from scratch.
