@@ -18,10 +18,11 @@ The interface is organized into four distinct compliance tiers:
 
 | Command Signature | Compliance Tier | Target Subsystem | Description & Protocol Output |
 | :--- | :--- | :--- | :--- |
-| `uci` | **[Native UCI]** | Layer 7-a Gateway | Initiates standard UCI handshake. Emits engine identity, author, registered option table, and readiness confirmation.<br>**Response Output:**<br>`id name Octopus <build_tag>`<br>`id author Octopus Development Team`<br>`option name ...`<br>`uciok` |
-| `isready` | **[Native UCI]** | Layer 7-a Gateway | Executes a structural board integrity audit (`octopus_board_check(brd)`) and state verification. Responds with `readyok`. |
-| `setoption name <id> [value <x>]` | **[Native UCI]** | Layer 7-a Options | Sets runtime engine options (`Hash`, `Threads`, `SyzygyPath`, `OwnBook`, `BookDepth`). |
-| `ucinewgame` | **[Native UCI]** | Layer 7-a State | Signals a new game starting. Resets board state to standard starting position FEN (`OCTOPUS_STARTPOS_FEN`). |
+| `uci` | **[Native UCI]** | Layer 7-a Gateway | Initiates standard UCI handshake and unlocks post-handshake protocol command handling. Pre-handshake input lines are ignored to prevent connection garble errors.<br>**Response Output:**<br>`id name Octopus <build_tag>`<br>`id author Octopus Development Team`<br>`option name ...`<br>`uciok` |
+| `isready` | **[Native UCI]** | Layer 7-a Gateway | Executes a structural board integrity audit (`octopus_board_check(brd)`) and state verification. Responds with `readyok`. Trailing unexpected parameters emit `info string Unknown parameter '<param>'`. |
+| `setoption name <id> [value <x>]` | **[Native UCI]** | Layer 7-a Options | Sets runtime engine options (`Hash`, `Threads`, `SyzygyPath`, `OwnBook`, `BookDepth`, `UCI_Chess960`). Invalid option names or out-of-bounds parameters emit `info string Unknown parameter '<param>'`. |
+| `ucinewgame` | **[Native UCI]** | Layer 7-a State | Signals a new game starting. Resets board state to standard starting position FEN (`OCTOPUS_STARTPOS_FEN`). Trailing unexpected parameters emit `info string Unknown parameter '<param>'`. |
+| `stop` | **[Native UCI]** | Layer 7-a/7-b Gateway | Aborts any running engine process (e.g., search or benchmark). Emits `info string Process stopped` and `bestmove` output. If no process is running, the command is ignored silently. Trailing unexpected parameters emit `info string Unknown parameter '<param>'`. |
 | `quit` / `exit` | **[Native UCI]** | Layer 7-a Gateway | Toggles atomic exit flag, terminates stdin reader loop, and exits process with status code 0. |
 
 ---
@@ -33,7 +34,7 @@ The interface is organized into four distinct compliance tiers:
 | `position startpos` | **[Native UCI]** | Layer 7-a State | Resets `board_t` to standard starting position FEN (`rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1`). |
 | `position startpos moves <m1> <m2> ...` | **[Native UCI]** | Layer 7-a & Layer 4 | Resets board to STARTPOS and sequentially applies listed moves using pure Layer 4 state transitions (`octopus_board_set_piece`). |
 | `position fen <fenstring>` | **[Native UCI]** | Layer 7-a State | Parses arbitrary FEN into internal `board_t` bitboards, piece occupancies, rotated line-slices, and `state_info_t` history frames via `octopus_fen_parse()`. |
-| `position fen <fenstring> moves <m1> ...` | **[Native UCI]** | Layer 7-a & Layer 4 | Parses FEN position into `board_t` and sequentially applies listed move strings. |
+| `position fen <fenstring> moves <m1> ...` | **[Native UCI]** | Layer 7-a & Layer 4 | Parses FEN position into `board_t` and sequentially applies listed move strings. Unrecognized subcommands produce `info string Unknown parameter '<param>'`. |
 
 ---
 
@@ -46,6 +47,7 @@ Standard options registered during the `uci` handshake (`src/uci/uci_options.c`)
 | `Hash` | `spin` | `32` | `1` to `131072` (MB) | Layer 3 Transposition | Sets memory allocation limit for transposition hash tables. |
 | `Threads` | `spin` | `16` | `1` to `128` | Layer 6 Lazy SMP | Sets persistent worker thread count for parallel search execution. |
 | `SyzygyPath` | `string` | `<empty>` | Valid Directory Path | Phase 7-c Tablebases | Configures disk directory path for Syzygy WDL/DTZ endgame tablebases. |
+| `UCI_Chess960` | `check` | `false` | `true`, `false` | Layer 7-a Options | Toggles Chess960 (Fischer Random Chess) rules. (Registered option hook; default `false`). |
 
 ---
 
@@ -66,9 +68,11 @@ Commands for launching search or executing diagnostic benchmarks directly from t
 
 | Command Signature | Compliance Tier | Target Subsystem | Description & Operational Behavior |
 | :--- | :--- | :--- | :--- |
-| `go` | **[Native UCI]** | Layer 7-b Gateway | Executes board structural integrity verification and initiates default search sequence. |
+| `go` | **[Native UCI]** | Layer 7-b Gateway | Executes board structural integrity verification and initiates default evaluation/search sequence. |
 | `go perft <depth>` | **[Extension]** | Layer 4 MoveGen | Executes a leaf-node move generation benchmark from current board position up to depth $d$. |
 | `go eval` | **[Extension]** | Layer 5 NNUE | Executes Layer 5 HalfKAv2_hm NNUE forward inference on current board position. |
+
+*Note on Parameter Verification*: Unrecognized subcommands or unsupported parameters passed to `go` (such as `go infinite` or `go to-infinity-and-beyond`) trigger an explicit `info string Unknown parameter '<param>'` message (e.g. `info string Unknown parameter 'infinite'`). Unrecognized base commands emit `info string Unknown command '<cmd>'` (e.g. `info string Unknown command 'load'`).
 
 ---
 
@@ -78,7 +82,7 @@ Commands recognized by the Layer 7 input reader thread during interactive engine
 
 | Command Signature | Compliance Tier | Target Subsystem | Description & Output |
 | :--- | :--- | :--- | :--- |
-| `d` / `display` | **[Extension]** | Layer 7-a Display | Pretty-prints 8x8 ASCII board layout, active side, FEN string, 792-key Zobrist hash, halfmove clock, game ply, and `octopus_board_check()` structural integrity status. |
+| `d` / `display` | **[Extension]** | Layer 7-a Display | Pretty-prints 8x8 ASCII board layout, active side, FEN string, 792-key Zobrist hash, halfmove clock, game ply, and `octopus_board_check()` structural integrity status. Trailing unexpected parameters emit `info string Unknown parameter '<param>'`. |
 
 ---
 

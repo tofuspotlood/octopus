@@ -89,7 +89,13 @@ DEFINE_STR(STR_UCI_READY_OK,
            "readyok\n")
 
 DEFINE_STR(STR_UCI_UNKNOWN_COMMAND,
-           "info string Unknown command\n")
+           "info string Unknown command '%s'\n")
+
+DEFINE_STR(STR_UCI_UNKNOWN_PARAMETER,
+           "info string Unknown parameter '%s'\n")
+
+DEFINE_STR(STR_UCI_STOP_ABORT,
+           "info string Process stopped\nbestmove 0000\n")
 
 DEFINE_STR(STR_UCI_GO_PERFT_START,
            "[INFO] Executing perft benchmark (depth=%u)...\n")
@@ -112,3 +118,6 @@ DEFINE_STR(STR_OPTION_OWN_BOOK,
 
 DEFINE_STR(STR_OPTION_BOOK_DEPTH,
            "option name BookDepth type spin default 30 min 1 max 100\n")
+
+DEFINE_STR(STR_OPTION_UCI_CHESS960,
+           "option name UCI_Chess960 type check default false\n")

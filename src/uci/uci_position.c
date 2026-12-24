@@ -292,26 +292,38 @@ void octopus_uci_cmd_position(const char* args_str) {
     strncpy(args_copy, args_str, sizeof(args_copy) - 1);
     args_copy[sizeof(args_copy) - 1] = '\0';
 
-    char* moves_pos = strstr(args_copy, "moves");
+    /* Trim leading whitespace */
+    char* trimmed = args_copy;
+    while (*trimmed && isspace((unsigned char)*trimmed)) trimmed++;
+
+    if (*trimmed == '\0') {
+        octopus_uci_print_unknown_param("position");
+        return;
+    }
+
+    char* moves_pos = strstr(trimmed, "moves");
     char position_head[512];
 
     if (moves_pos) {
-        size_t head_len = (size_t)(moves_pos - args_copy);
+        size_t head_len = (size_t)(moves_pos - trimmed);
         if (head_len >= sizeof(position_head)) head_len = sizeof(position_head) - 1;
-        strncpy(position_head, args_copy, head_len);
+        strncpy(position_head, trimmed, head_len);
         position_head[head_len] = '\0';
     } else {
-        strncpy(position_head, args_copy, sizeof(position_head) - 1);
+        strncpy(position_head, trimmed, sizeof(position_head) - 1);
         position_head[sizeof(position_head) - 1] = '\0';
     }
 
     if (strstr(position_head, "startpos")) {
         octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
-    } else {
+    } else if (strstr(position_head, "fen")) {
         char* fen_pos = strstr(position_head, "fen");
         if (fen_pos) {
             octopus_fen_parse(fen_pos + 4, &state->current_board, &state->current_state);
         }
+    } else {
+        octopus_uci_print_unknown_param(trimmed);
+        return;
     }
 
     /* Process move list if present */

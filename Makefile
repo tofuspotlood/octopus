@@ -46,7 +46,7 @@ else
 endif
 
 NOW_SEC := $(shell date +%s 2>/dev/null || echo 0)
-MONTH_START_SEC := $(shell date -d "$$(date +%Y-%m-01)" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$$(date +%Y-%m-01) 00:00:00" +%s 2>/dev/null || echo 0)
+MONTH_START_SEC := $(shell date -d "$(date +%Y-%m-01)" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$(date +%Y-%m-01) 00:00:00" +%s 2>/dev/null || echo 0)
 MINUTES_ELAPSED := $(shell NOW=$(NOW_SEC); START=$(MONTH_START_SEC); echo $$(( (NOW - START) / 60 )) 2>/dev/null || echo 0)
 MINUTES_HEX := $(shell printf "%04x" $(MINUTES_ELAPSED) 2>/dev/null || echo "0000")
 RAND_HEX := $(shell od -An -N2 -tx2 /dev/urandom 2>/dev/null | tr -d ' ' | cut -c1-3 2>/dev/null || python3 -c "import random; print('%03x' % random.randint(0, 4095))" 2>/dev/null || echo "000")
@@ -69,6 +69,7 @@ LAYER2_SRCS := $(OCTOPSSP_DIR)/bitboards.c $(SRC_DIR)/chess.c $(SRC_DIR)/prng.c 
 LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c $(OCTOPSSP_DIR)/moves.c
 LAYER5_SRCS := $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/literals.c
+LAYER6_SRCS := $(OCTOPSSP_DIR)/search.c
 LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c
 OCTOPUS_SRC := $(SRC_DIR)/octopus.c
 
@@ -82,6 +83,7 @@ TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
 TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
+TEST_SEARCH_SRC   := $(TESTS_DIR)/test_search.c
 TEST_UCI_SRC      := $(TESTS_DIR)/test_uci.c
 
 # Offline Tooling Source Files
@@ -99,6 +101,8 @@ LAYER4_OBJS   := $(MOVEGENS_OBJ) $(MOVES_OBJ)
 EVAL_OBJ      := $(BUILD_DIR)/octopssp/eval.o
 LITERALS_OBJ  := $(BUILD_DIR)/literals.o
 LAYER5_OBJS   := $(EVAL_OBJ) $(LITERALS_OBJ)
+SEARCH_OBJ    := $(BUILD_DIR)/octopssp/search.o
+LAYER6_OBJS   := $(SEARCH_OBJ)
 LAYER7_OBJS   := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o
 OCTOPUS_OBJ   := $(BUILD_DIR)/octopus.o
 
@@ -111,6 +115,7 @@ TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
 TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
+TEST_SEARCH_OBJ   := $(BUILD_DIR)/tests/test_search.o
 TEST_UCI_OBJ      := $(BUILD_DIR)/tests/test_uci.o
 
 TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
@@ -128,14 +133,15 @@ TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
 TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
+TEST_SEARCH_BIN   := $(BIN_DIR)/test_search
 TEST_UCI_BIN      := $(BIN_DIR)/test_uci
 
 TOOLS_ZHUNT_BIN   := $(BIN_DIR)/zobrist_seed_hunter
 TOOLS_ZN6CHK_BIN  := $(BIN_DIR)/zobrist_n6_cycle
 
-.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools clean dirs check_templates dist-prepare build-log
+.PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7 tools clean dirs check_templates dist-prepare build-log
 
-all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 test_layer7 tools check_templates
+all: dirs engine test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7 tools check_templates
 
 # Build directories
 dirs:
@@ -157,7 +163,7 @@ $(BUILD_DIR)/tools/%.o: $(TOOLS_DIR)/%.c
 # Link Main Engine Binary
 engine: $(OCTOPUS_BIN)
 
-$(OCTOPUS_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER7_OBJS) $(OCTOPUS_OBJ)
+$(OCTOPUS_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER6_OBJS) $(LAYER7_OBJS) $(OCTOPUS_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -201,8 +207,13 @@ $(TEST_EVAL_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_EVAL_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+# Link Layer 6 test binary
+$(TEST_SEARCH_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER6_OBJS) $(TEST_SEARCH_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Link Layer 7 test binary
-$(TEST_UCI_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER7_OBJS) $(TEST_UCI_OBJ)
+$(TEST_UCI_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER6_OBJS) $(LAYER7_OBJS) $(TEST_UCI_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -216,7 +227,7 @@ $(TOOLS_ZN6CHK_BIN): $(TOOLS_ZN6CHK_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 # Target: Build dependencies and run all unit tests in a clean sequence
-test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer7
+test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7
 	@echo "====================================================="
 	@echo "  Executing OctoPSSP Core Engine Test Suites         "
 	@echo "====================================================="
@@ -229,6 +240,7 @@ test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer7
 	@./$(TEST_MOVES_BIN)
 	@./$(TEST_PERFT_BIN)
 	@./$(TEST_EVAL_BIN)
+	@./$(TEST_SEARCH_BIN)
 	@./$(TEST_UCI_BIN)
 
 # Target: Build Layer 2 test binaries (compilation only)
@@ -243,6 +255,9 @@ test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
 # Target: Build Layer 5 test binary (compilation only)
 test_layer5: dirs $(TEST_EVAL_BIN)
 
+# Target: Build Layer 6 test binary (compilation only)
+test_layer6: dirs $(TEST_SEARCH_BIN)
+
 # Target: Build Layer 7 test binary (compilation only)
 test_layer7: dirs $(TEST_UCI_BIN)
 
@@ -256,7 +271,7 @@ check_templates:
 	path = '$(OCTOPSSP_DIR)/templates/movegens_part1_dispatch_tmpl.h'; \
 	sys.exit(0) if not os.path.exists(path) else None; \
 	content = open(path).read(); \
-	labels = re.findall(r'&&PLAYER\\(label_[a-zA-Z0-9_]+\\)', content); \
+	labels = re.findall(r'&&PLAYER\(label_[a-zA-Z0-9_]+\)', content); \
 	sys.exit(0 if len(labels) == 64 else 1)" && \
 	echo "[+] 64/64 Sub-Generator Labels Validated." || \
 	(echo "[-] ERROR: Label mismatch in movegens_part1_dispatch_tmpl.h!" && exit 1)
