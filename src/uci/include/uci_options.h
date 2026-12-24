@@ -16,6 +16,7 @@ typedef struct {
     uint32_t num_threads;
     bool own_book;
     uint32_t book_depth;
+    bool uci_chess960;
     char syzygy_path[256];
 } uci_options_t;
 

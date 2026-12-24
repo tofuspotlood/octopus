@@ -5,6 +5,7 @@
  * ========================================================================= */
 
 #include "uci_options.h"
+#include "uci.h"
 #include "literals.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@ void octopus_uci_options_init_defaults(void) {
     g_uci_options.num_threads = 16;
     g_uci_options.own_book = true;
     g_uci_options.book_depth = 30;
+    g_uci_options.uci_chess960 = false;
     g_uci_options.syzygy_path[0] = '\0';
 }
 
@@ -32,10 +34,14 @@ void octopus_uci_print_options(void) {
     literals_print_str(STR_OPTION_SYZYGY_PATH);
     literals_print_str(STR_OPTION_OWN_BOOK);
     literals_print_str(STR_OPTION_BOOK_DEPTH);
+    literals_print_str(STR_OPTION_UCI_CHESS960);
 }
 
 void octopus_uci_cmd_setoption(const char* args_str) {
-    if (!args_str || strlen(args_str) == 0) return;
+    if (!args_str || strlen(args_str) == 0) {
+        octopus_uci_print_unknown_param("setoption");
+        return;
+    }
 
     /* Make writable local copy of args_str to guarantee const-safety and prevent SIGSEGV on string literals */
     char args_copy[1024];
@@ -44,7 +50,10 @@ void octopus_uci_cmd_setoption(const char* args_str) {
 
     /* Expecting format: name <OptionName> [value <OptionValue>] */
     char* name_tok = strstr(args_copy, "name ");
-    if (!name_tok) return;
+    if (!name_tok) {
+        octopus_uci_print_unknown_param(args_copy);
+        return;
+    }
 
     char* name_start = name_tok + 5;
     char* val_tok = strstr(name_start, " value ");
@@ -77,25 +86,43 @@ void octopus_uci_cmd_setoption(const char* args_str) {
         int h = atoi(val_buf);
         if (h >= 1 && h <= 131072) {
             g_uci_options.hash_size_mb = (uint32_t)h;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
     } else if (strcasecmp(name_buf, "Threads") == 0) {
         int t = atoi(val_buf);
         if (t >= 1 && t <= 128) {
             g_uci_options.num_threads = (uint32_t)t;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
     } else if (strcasecmp(name_buf, "OwnBook") == 0) {
         if (strcasecmp(val_buf, "true") == 0 || strcmp(val_buf, "1") == 0) {
             g_uci_options.own_book = true;
         } else if (strcasecmp(val_buf, "false") == 0 || strcmp(val_buf, "0") == 0) {
             g_uci_options.own_book = false;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
     } else if (strcasecmp(name_buf, "BookDepth") == 0) {
         int d = atoi(val_buf);
         if (d >= 1 && d <= 100) {
             g_uci_options.book_depth = (uint32_t)d;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
+        }
+    } else if (strcasecmp(name_buf, "UCI_Chess960") == 0) {
+        if (strcasecmp(val_buf, "true") == 0 || strcmp(val_buf, "1") == 0) {
+            g_uci_options.uci_chess960 = true;
+        } else if (strcasecmp(val_buf, "false") == 0 || strcmp(val_buf, "0") == 0) {
+            g_uci_options.uci_chess960 = false;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
     } else if (strcasecmp(name_buf, "SyzygyPath") == 0) {
         strncpy(g_uci_options.syzygy_path, val_buf, sizeof(g_uci_options.syzygy_path) - 1);
         g_uci_options.syzygy_path[sizeof(g_uci_options.syzygy_path) - 1] = '\0';
+    } else {
+        octopus_uci_print_unknown_param(name_buf);
     }
 }

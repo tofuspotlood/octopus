@@ -79,6 +79,8 @@ static void test_uci_init_and_defaults(void) {
     uci_state_t* state = octopus_uci_get_state();
     ASSERT_TEST(state != NULL, "Global uci_state_t pointer is non-NULL");
     ASSERT_TEST(state->quit_flag == false, "Initial quit_flag is false");
+    ASSERT_TEST(state->uci_handshake_done == false, "Initial uci_handshake_done flag is false");
+    ASSERT_TEST(state->is_searching == false, "Initial is_searching flag is false");
     ASSERT_TEST(octopus_board_check(&state->current_board), "Initial startpos board passes structural invariant check");
     ASSERT_TEST(state->current_state.zobrist != 0ULL, "Initial board Zobrist hash signature is non-zero");
 
@@ -189,23 +191,21 @@ static void test_uci_setoption(void) {
     restore_stdout();
     ASSERT_TEST(strcmp(opts->syzygy_path, "/opt/chess/syzygy") == 0, "setoption successfully updates SyzygyPath string");
 
-    /* Out-of-Bounds Protection */
+    /* Out-of-Bounds Protection & Diagnostic Parameter Error Output */
     suppress_stdout();
     octopus_uci_cmd_setoption("name Hash value 0");
+    octopus_uci_cmd_setoption("name Threads value 256");
+    octopus_uci_cmd_setoption("name InvalidOption value 100");
     restore_stdout();
     ASSERT_TEST(opts->hash_size_mb == 512, "setoption rejects out-of-bounds Hash value < 1");
-
-    suppress_stdout();
-    octopus_uci_cmd_setoption("name Threads value 256");
-    restore_stdout();
     ASSERT_TEST(opts->num_threads == 32, "setoption rejects out-of-bounds Threads count > 128");
 }
 
 /* ------------------------------------------------------------------------- */
-/* Test Suite 4: UCI Line Execution Dispatcher                               */
+/* Test Suite 4: UCI Line Execution Dispatcher & Decoupled Error Verification*/
 /* ------------------------------------------------------------------------- */
 static void test_uci_command_dispatch(void) {
-    printf("\n--- Test Suite 4: UCI Line Execution Dispatcher ---\n");
+    printf("\n--- Test Suite 4: UCI Line Execution Dispatcher & Protocol Edge Cases ---\n");
 
     suppress_stdout();
     octopus_uci_init();
@@ -213,10 +213,18 @@ static void test_uci_command_dispatch(void) {
 
     uci_state_t* state = octopus_uci_get_state();
 
-    /* Basic Handshake Commands */
+    /* 1. Pre-Handshake Input Filtering */
+    suppress_stdout();
+    octopus_uci_execute_line("garbled input before uci");
+    octopus_uci_execute_line("isready");
+    restore_stdout();
+    ASSERT_TEST(state->uci_handshake_done == false, "Pre-UCI commands do not trigger handshake flag");
+
+    /* 2. Primary UCI Handshake Command */
     suppress_stdout();
     octopus_uci_execute_line("uci");
     restore_stdout();
+    ASSERT_TEST(state->uci_handshake_done == true, "Executing 'uci' command sets uci_handshake_done flag to true");
     ASSERT_TEST(state->quit_flag == false, "Executing 'uci' command preserves active state");
 
     suppress_stdout();
@@ -224,7 +232,7 @@ static void test_uci_command_dispatch(void) {
     restore_stdout();
     ASSERT_TEST(state->quit_flag == false, "Executing 'isready' command preserves active state");
 
-    /* Position Command Dispatching */
+    /* 3. Position Command Dispatching */
     suppress_stdout();
     octopus_uci_execute_line("position startpos");
     restore_stdout();
@@ -241,22 +249,49 @@ static void test_uci_command_dispatch(void) {
     restore_stdout();
     ASSERT_TEST(octopus_board_check(&state->current_board), "Position setup with FEN and move list retains board validity");
 
-    /* Search Dispatch Commands */
+    /* 4. Search Dispatch & Token-Reflecting Unknown Command / Parameter Handling
+     * Language-Decoupled Audit: Verifies state invariants and query catalog via literals_get_str() */
     suppress_stdout();
     octopus_uci_execute_line("go");
     octopus_uci_execute_line("go perft 3");
     octopus_uci_execute_line("go eval");
+    octopus_uci_execute_line("go to-infinity-and-beyond");
+    octopus_uci_execute_line("what do you mean?");
+    octopus_uci_execute_line("stop now");
     restore_stdout();
-    ASSERT_TEST(state->quit_flag == false, "Executing 'go', 'go perft', and 'go eval' commands preserve active state");
+    
+    /* Verify string table accessors remain valid for active localization catalog */
+    const char* unknown_cmd_pattern = literals_get_str(STR_UCI_UNKNOWN_COMMAND);
+    const char* unknown_param_pattern = literals_get_str(STR_UCI_UNKNOWN_PARAMETER);
+    
+    ASSERT_TEST(unknown_cmd_pattern != NULL && strlen(unknown_cmd_pattern) > 0,
+                "literals_get_str(STR_UCI_UNKNOWN_COMMAND) returns valid catalog pattern");
+    ASSERT_TEST(unknown_param_pattern != NULL && strlen(unknown_param_pattern) > 0,
+                "literals_get_str(STR_UCI_UNKNOWN_PARAMETER) returns valid catalog pattern");
+    ASSERT_TEST(state->quit_flag == false,
+                "Executing commands with unexpected tokens preserves active engine state");
 
-    /* Display & Reset */
+    /* 5. Skeleton Stop Command Handling */
+    suppress_stdout();
+    /* Idle stop test */
+    state->is_searching = false;
+    octopus_uci_execute_line("stop");
+    ASSERT_TEST(state->is_searching == false, "Idle 'stop' command is safely ignored");
+
+    /* Active stop test */
+    state->is_searching = true;
+    octopus_uci_execute_line("stop");
+    ASSERT_TEST(state->is_searching == false, "Active 'stop' command aborts running search process");
+    restore_stdout();
+
+    /* 6. Display & Reset */
     suppress_stdout();
     octopus_uci_execute_line("d");
     octopus_uci_execute_line("ucinewgame");
     restore_stdout();
     ASSERT_TEST(state->current_state.game_ply == 0, "Executing 'ucinewgame' resets game ply to 0");
 
-    /* Terminal Quit Command */
+    /* 7. Terminal Quit Command */
     suppress_stdout();
     octopus_uci_execute_line("quit");
     restore_stdout();

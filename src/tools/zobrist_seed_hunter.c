@@ -1,5 +1,5 @@
 /* =========================================================================
- * src/tools/zobrist_seed_hunter-v4.c - Radix-Accelerated Zobrist PRNG Seed Hunter
+ * src/tools/zobrist_seed_hunter.c - Two-Stage Monotonic Upper-Bound Zobrist Seed Hunter
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11 -pthread -O3 -lm)
  * Target Architecture: AMD Zen 5 (znver5)
@@ -24,13 +24,15 @@
 #endif
 
 /* Zobrist Parameters */
-#define ZOBRIST_KEY_COUNT  792     /* 12 piece types x 64 squares + 16 castling + 8 EP + 1 STM = 792 */
+#define ZOBRIST_KEY_COUNT  792     /* Full Zobrist table */
+#define STAGE1_KEY_COUNT   400     /* Stage 1 batch size */
+#define STAGE2_KEY_COUNT   (ZOBRIST_KEY_COUNT - STAGE1_KEY_COUNT) /* 392 keys */
 #define PAIRWISE_COUNT     ((ZOBRIST_KEY_COUNT * (ZOBRIST_KEY_COUNT - 1)) / 2) /* 312,836 pairs */
 #define TARGET_BIT_COUNT   396.0   /* 792 / 2.0 = ideal set-bit count per column */
 #define DEFAULT_ITERATIONS 1000000ULL
-#define DEFAULT_MAX_BIAS   40.0    /* Configurable upper limit for max column bias cutoff */
+#define DEFAULT_MAX_BIAS   40.0
 
-/* MT19937-64 Implementation (Matching src/octopssp/prng.c) */
+/* MT19937-64 Implementation */
 #define MT_N 312
 #define MT_M 156
 #define MT_MATRIX_A 0xB5026F5AA96619E9ULL
@@ -98,12 +100,14 @@ static seed_result_t   g_best_result = {
 
 static _Atomic uint64_t g_evaluated_count = 0;
 static _Atomic bool     g_stop_flag = false;
+static _Atomic uint64_t g_active_792_bias_bits = 0;
+static _Atomic uint64_t g_active_792_var_bits = 0;
 
-static uint64_t g_max_iterations  = DEFAULT_ITERATIONS;
-static uint32_t g_num_threads     = 0;
-static bool     g_monte_carlo      = true;
-static uint64_t g_start_seed       = 1ULL;
-static double   g_max_allowed_bias = DEFAULT_MAX_BIAS;
+static uint64_t g_max_iterations      = DEFAULT_ITERATIONS;
+static uint32_t g_num_threads         = 0;
+static bool     g_monte_carlo          = true;
+static uint64_t g_start_seed           = 1ULL;
+static double   g_cli_max_allowed_bias = DEFAULT_MAX_BIAS;
 
 static inline uint64_t get_entropy_seed(uint32_t thread_id) {
     uint64_t tsc = 0;
@@ -117,7 +121,20 @@ static inline uint64_t get_entropy_seed(uint32_t thread_id) {
     return tsc ^ ((uint64_t)thread_id * 0x9E3779B97F4A7C15ULL) ^ ((uint64_t)time(NULL) << 32);
 }
 
-/* 8-Pass 8-Bit LSD Radix Sort for uint64_t (O(N) execution with L1D cache optimization) */
+static inline double atomic_load_double(_Atomic uint64_t *ptr) {
+    uint64_t bits = atomic_load_explicit(ptr, memory_order_relaxed);
+    double val;
+    memcpy(&val, &bits, sizeof(double));
+    return val;
+}
+
+static inline void atomic_store_double(_Atomic uint64_t *ptr, double val) {
+    uint64_t bits;
+    memcpy(&bits, &val, sizeof(double));
+    atomic_store_explicit(ptr, bits, memory_order_relaxed);
+}
+
+/* 8-Pass 8-Bit LSD Radix Sort for uint64_t */
 static void radix_sort_uint64(uint64_t* src, uint64_t* dst, size_t n) {
     uint64_t* current_src = src;
     uint64_t* current_dst = dst;
@@ -148,16 +165,16 @@ static void radix_sort_uint64(uint64_t* src, uint64_t* dst, size_t n) {
     }
 }
 
-/* Gaussian Elimination over GF(2) to verify full 64-bit vector space rank */
-static int compute_gf2_rank(const uint64_t* keys) {
+/* Gaussian Elimination over GF(2) */
+static int compute_gf2_rank_partial(const uint64_t* keys, int count) {
     uint64_t matrix[ZOBRIST_KEY_COUNT];
-    memcpy(matrix, keys, sizeof(uint64_t) * ZOBRIST_KEY_COUNT);
+    memcpy(matrix, keys, sizeof(uint64_t) * count);
 
     int rank = 0;
     for (int col = 0; col < 64; col++) {
         uint64_t mask = 1ULL << col;
         int pivot = -1;
-        for (int row = rank; row < ZOBRIST_KEY_COUNT; row++) {
+        for (int row = rank; row < count; row++) {
             if (matrix[row] & mask) {
                 pivot = row;
                 break;
@@ -168,7 +185,7 @@ static int compute_gf2_rank(const uint64_t* keys) {
             matrix[rank] = matrix[pivot];
             matrix[pivot] = temp;
 
-            for (int row = rank + 1; row < ZOBRIST_KEY_COUNT; row++) {
+            for (int row = rank + 1; row < count; row++) {
                 if (matrix[row] & mask) {
                     matrix[row] ^= matrix[rank];
                 }
@@ -187,7 +204,13 @@ static bool evaluate_candidate_seed(uint64_t candidate_seed, seed_result_t* out_
     uint64_t keys[ZOBRIST_KEY_COUNT];
     uint32_t bit_counts[64] = {0};
 
-    for (int i = 0; i < ZOBRIST_KEY_COUNT; i++) {
+    /* Read current champion thresholds */
+    double active_792_bias = atomic_load_double(&g_active_792_bias_bits);
+    double current_threshold = (active_792_bias < g_cli_max_allowed_bias) ? active_792_bias : g_cli_max_allowed_bias;
+    double upper_bound_limit = TARGET_BIT_COUNT + current_threshold; /* 396.0 + max_bit_bias */
+
+    /* STAGE 1: Generate first 400 keys */
+    for (int i = 0; i < STAGE1_KEY_COUNT; i++) {
         uint64_t k = mt19937_64_rand(&rng);
         if (k == 0ULL) return false;
         keys[i] = k;
@@ -197,19 +220,46 @@ static bool evaluate_candidate_seed(uint64_t candidate_seed, seed_result_t* out_
         }
     }
 
-    /* STEP 1: Bit-Column Density & Bias Filter (Cutoff at g_max_allowed_bias) */
-    double col_variance = 0.0;
-    double max_bias = 0.0;
+    /* Stage 1 Early Exit: Monotonic Upper-Bound Check */
+    /* If at key 400, any column set-bit count exceeds (396.0 + threshold), */
+    /* it can NEVER drop down at key 792, so we abort immediately. */
     for (int b = 0; b < 64; b++) {
-        double diff = fabs((double)bit_counts[b] - TARGET_BIT_COUNT);
-        if (diff > max_bias) max_bias = diff;
-        col_variance += (diff * diff);
+        if ((double)bit_counts[b] > upper_bound_limit) {
+            return false;
+        }
     }
 
-    /* Early reject if max_bias exceeds the user-specified upper bound */
-    if (max_bias > g_max_allowed_bias) return false;
+    /* STAGE 2: Generate remaining 392 keys (Keys 401..792) */
+    for (int i = STAGE1_KEY_COUNT; i < ZOBRIST_KEY_COUNT; i++) {
+        uint64_t k = mt19937_64_rand(&rng);
+        if (k == 0ULL) return false;
+        keys[i] = k;
 
-    /* STEP 2: Deterministic Pairwise XOR Uniqueness via O(N) Radix Sort */
+        for (int b = 0; b < 64; b++) {
+            if ((k >> b) & 1ULL) bit_counts[b]++;
+        }
+    }
+
+    /* STAGE 2 BIAS CHECK: Full 792-Key Bit-Bias & Column Variance Evaluation */
+    /* A column passing Stage 1 upper-bound can still overshoot upper bound or */
+    /* undershoot lower bound during keys 401..792. We MUST perform full evaluation here. */
+    double full_max_bias = 0.0;
+    double full_col_var = 0.0;
+    for (int b = 0; b < 64; b++) {
+        double diff = fabs((double)bit_counts[b] - TARGET_BIT_COUNT);
+        if (diff > full_max_bias) full_max_bias = diff;
+        full_col_var += (diff * diff);
+    }
+
+    /* Rejection Gate 1: Check full 792-key bias against CLI cutoff threshold */
+    if (full_max_bias > g_cli_max_allowed_bias) return false;
+
+    /* Rejection Gate 2: Check full 792-key bias and variance against current champion */
+    double active_792_var = atomic_load_double(&g_active_792_var_bits);
+    if (full_max_bias > active_792_bias) return false;
+    if (full_max_bias == active_792_bias && full_col_var >= active_792_var) return false;
+
+    /* STAGE 2 PAIRWISE CHECK: 4-Cycle / Pairwise XOR Uniqueness via O(N) Radix Sort */
     static _Thread_local uint64_t xor_pairs[PAIRWISE_COUNT];
     static _Thread_local uint64_t xor_scratch[PAIRWISE_COUNT];
     size_t idx = 0;
@@ -227,23 +277,24 @@ static bool evaluate_candidate_seed(uint64_t candidate_seed, seed_result_t* out_
         }
     }
 
-    /* 8-pass LSD radix sort places final output back into xor_pairs */
     radix_sort_uint64(xor_pairs, xor_scratch, PAIRWISE_COUNT);
 
     for (size_t i = 0; i < PAIRWISE_COUNT - 1; i++) {
         if (xor_pairs[i] == xor_pairs[i + 1]) {
-            return false; /* Duplicate pair XOR found -> Cancellation exists */
+            return false; /* 4-cycle collision -> REJECT */
         }
     }
 
-    /* STEP 3: Verify Full Rank (64) over GF(2) */
-    int rank = compute_gf2_rank(keys);
-    if (rank < 64) return false;
+    /* STAGE 2 GEOMETRY CHECK: Full GF(2) Vector Space Rank over all 792 keys */
+    int full_rank = compute_gf2_rank_partial(keys, ZOBRIST_KEY_COUNT);
+    if (full_rank < 64) return false;
 
+
+    /* Passed all Stage 1 & Stage 2 checks -> New Champion Candidate */
     out_result->seed = candidate_seed;
-    out_result->max_bit_bias = max_bias;
-    out_result->col_variance = col_variance;
-    out_result->gf2_rank = rank;
+    out_result->max_bit_bias = full_max_bias;
+    out_result->col_variance = full_col_var;
+    out_result->gf2_rank = full_rank;
     out_result->min_hamming = min_hamming;
 
     return true;
@@ -275,17 +326,19 @@ static void* worker_thread_main(void* arg) {
         seed_result_t res;
         if (evaluate_candidate_seed(seed_to_test, &res)) {
             pthread_mutex_lock(&g_result_mutex);
-            /* Hierarchical L_infinity Primary, L2 Secondary Check */
-            if (res.max_bit_bias < g_best_result.max_bit_bias ||
+            if ((res.max_bit_bias < g_best_result.max_bit_bias && res.col_variance < 3250) ||
                (res.max_bit_bias == g_best_result.max_bit_bias && res.col_variance < g_best_result.col_variance)) {
                 g_best_result = res;
-                printf("\n[*** IMPROVED BEST SEED FOUND ***]\n");
+                atomic_store_double(&g_active_792_bias_bits, res.max_bit_bias);
+                atomic_store_double(&g_active_792_var_bits, res.col_variance);
+
+                printf("\r\033[K\n[*** IMPROVED BEST SEED FOUND ***]\n");
                 printf("  Seed:           0x%016lX\n", res.seed);
                 printf("  GF(2) Rank:     %d / 64 (Full Rank)\n", res.gf2_rank);
                 printf("  N<=4 Cancel:    ZERO (100%% Deterministic Uniqueness)\n");
-                printf("  Max Bit Bias:   %.1f bits (Ideal Deviation: 0.0 | Target Count: 396.0/col)\n", res.max_bit_bias);
-                printf("  Col Variance:   %.2f\n", res.col_variance);
-                printf("  Min Hamming:    %u bits\n", res.min_hamming);
+                printf("  792-Key Bias:   %.1f bits (Target Count: 396.0/col)\n", res.max_bit_bias);
+                printf("  792-Key Var:    %.2f\n", res.col_variance);
+                printf("  Min Hamming:    %u bits\n\n", res.min_hamming);
                 fflush(stdout);
             }
             pthread_mutex_unlock(&g_result_mutex);
@@ -324,7 +377,7 @@ int main(int argc, char** argv) {
         switch (opt) {
             case 'n': g_max_iterations = strtoull(optarg, NULL, 0); break;
             case 't': g_num_threads = (uint32_t)atoi(optarg); if (!g_num_threads) g_num_threads = 1; break;
-            case 'b': g_max_allowed_bias = atof(optarg); break;
+            case 'b': g_cli_max_allowed_bias = atof(optarg); break;
             case 'l': g_monte_carlo = false; break;
             case 's': g_start_seed = strtoull(optarg, NULL, 0); break;
             case 'h':
@@ -332,13 +385,16 @@ int main(int argc, char** argv) {
         }
     }
 
+    g_best_result.max_bit_bias = g_cli_max_allowed_bias;
+    atomic_store_double(&g_active_792_bias_bits, g_cli_max_allowed_bias);
+    atomic_store_double(&g_active_792_var_bits, DBL_MAX);
+
     printf("=========================================================================\n");
-    printf(" OctoPSSP Radix-Accelerated Zobrist Seed Hunter (v4)\n");
+    printf(" OctoPSSP Upper-Bound Cutoff Zobrist PRNG Seed Hunter\n");
     printf(" Target Architecture: AMD Zen (%u threads)\n", g_num_threads);
-    printf(" Objective:          Deterministic N<=4 Cancellation Elimination & GF(2) Rank 64\n");
-    printf(" Key Count:          792 static 64-bit Zobrist keys\n");
-    printf(" Max Bias Cutoff:    <= %.1f bits deviation from 396.0 target\n", g_max_allowed_bias);
-    printf(" Sort Acceleration:  8-Pass LSD Radix Sort (O(N) Vectorized Execution)\n");
+    printf(" Objective:          Stage 1 (Monotonic Upper Limit) -> Stage 2 (792-Key Bias, GF2, 4-Cycle)\n");
+    printf(" Key Count:          400 keys Stage 1 -> 392 keys Stage 2 (792 Total)\n");
+    printf(" Initial Max Bias:   <= %.1f bits deviation\n", g_cli_max_allowed_bias);
     printf("=========================================================================\n\n");
 
     struct timespec start_time, current_time;
@@ -364,10 +420,10 @@ int main(int argc, char** argv) {
 
         pthread_mutex_lock(&g_result_mutex);
         if (g_best_result.seed != 0) {
-            printf("\r[Progress] Evaluated: %lu | Elapsed: %.1fs | Speed: %.1f kseed/s | Best Max Bias: %.1f | Best Var: %.2f",
+            printf("\r[Progress] %lu evals | %.1fs | %.1f kseed/s | Best Bias: %.1f | Var: %.2f\033[K",
                    eval_count, elapsed, rate / 1000.0, g_best_result.max_bit_bias, g_best_result.col_variance);
         } else {
-            printf("\r[Progress] Evaluated: %lu | Elapsed: %.1fs | Speed: %.1f kseed/s | Best Max Bias: N/A",
+            printf("\r[Progress] %lu evals | %.1fs | %.1f kseed/s | Best Bias: N/A\033[K",
                    eval_count, elapsed, rate / 1000.0);
         }
         fflush(stdout);
@@ -396,11 +452,11 @@ int main(int argc, char** argv) {
         printf(" BEST CANDIDATE SEED FOUND: 0x%016lX\n", g_best_result.seed);
         printf(" GF(2) Matrix Rank:        %d / 64 (Full Span)\n", g_best_result.gf2_rank);
         printf(" Pairwise XOR Uniqueness:  100%% Guaranteed (Zero N=3 or N=4 Cancellations)\n");
-        printf(" Max Bit-Column Bias:      %.1f bits (Ideal Deviation: 0.0 | Target Count: 396.0/col)\n", g_best_result.max_bit_bias);
-        printf(" Bit-Column Variance:      %.2f\n", g_best_result.col_variance);
+        printf(" 792-Key Max Bit Bias:     %.1f bits (Target Count: 396.0/col)\n", g_best_result.max_bit_bias);
+        printf(" 792-Key Column Variance:  %.2f\n", g_best_result.col_variance);
         printf(" Pairwise Min Hamming:     %u bits\n", g_best_result.min_hamming);
     } else {
-        printf(" No seed satisfied the max column bias threshold (<= %.1f bits deviation).\n", g_max_allowed_bias);
+        printf(" No seed satisfied the max column bias threshold (<= %.1f bits deviation).\n", g_cli_max_allowed_bias);
     }
     printf("=========================================================================\n");
 
