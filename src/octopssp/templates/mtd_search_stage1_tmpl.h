@@ -7,6 +7,9 @@
 
 int curr_ply = ss->ply;
 
+/* Increment Normal (d > 0) Legal Node Counter */
+ss->stats.nodes++;
+
 /* 1. Reset Local PV Line Length for Current Ply */
 ss->pv_length[curr_ply] = 0;
 
@@ -25,6 +28,10 @@ uint8_t tt_bound = BOUND_NONE;
 bool tt_hit = PLAYER(octopssp_tt_probe)(
     st->zobrist, &tt_move, &tt_score, &tt_static_eval, &tt_depth, &tt_bound, tt_generation
 );
+
+if (tt_hit) {
+    ss->stats.tt_hits++;
+}
 
 /* Mainline TT Cutoff Verification */
 if (tt_hit && tt_depth >= (int8_t)depth) {
@@ -45,12 +52,21 @@ if (!tt_hit || tt_move == MOVE_NONE) {
         st->zobrist, &qtt_move, &qtt_dummy_score, &qtt_dummy_eval, &qtt_dummy_depth, &qtt_dummy_bound, tt_generation
     );
 
-    if (qtt_hit && qtt_move != MOVE_NONE) {
-        tt_move = qtt_move; /* Extract move strictly for Stage 1 seeding; ignore QTT score/bounds */
+    if (qtt_hit) {
+        ss->stats.qtt_hits++;
+        if (qtt_move != MOVE_NONE) {
+            tt_move = qtt_move; /* Extract move strictly for Stage 1 seeding; ignore QTT score/bounds */
+        }
     }
 }
 
-int16_t static_eval = tt_hit ? tt_static_eval : PLAYER(octopssp_eval_position)(brd, st);
+int16_t static_eval;
+if (tt_hit) {
+    static_eval = tt_static_eval;
+} else {
+    static_eval = PLAYER(octopssp_eval_position)(brd, st);
+    ss->stats.nnue_evals++;
+}
 
 /* 4. Null-Move Pruning (NMP) */
 bitboard non_pawns = brd->PLAYER(knights) | brd->PLAYER(bishops) | brd->PLAYER(rooks) | brd->PLAYER(queens);
@@ -108,6 +124,7 @@ if (tt_move != MOVE_NONE) {
     ss->pv_length[curr_ply] = ss->pv_length[curr_ply + 1] + 1;
 
     if (score >= beta) {
+        ss->stats.stage1_cutoffs++;
         PLAYER(octopssp_tt_write)(
             st->zobrist, tt_move, score, static_eval, (int8_t)depth, BOUND_LOWER, tt_generation
         );

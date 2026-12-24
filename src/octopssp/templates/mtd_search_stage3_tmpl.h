@@ -55,6 +55,8 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     }
 
     if (score >= beta) {
+        ss->stats.stage3_cutoffs++;
+
         /* Update Killer Slot Register */
         ss->killer[curr_ply][1] = ss->killer[curr_ply][0];
         ss->killer[curr_ply][0] = move;

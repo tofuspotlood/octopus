@@ -36,6 +36,7 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     }
 
     if (score >= beta) {
+        ss->stats.stage2_cutoffs++;
         PLAYER(octopssp_tt_write)(
             st->zobrist, move, score, static_eval, (int8_t)depth, BOUND_LOWER, tt_generation
         );

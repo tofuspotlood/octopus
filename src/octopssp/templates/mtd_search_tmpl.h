@@ -8,6 +8,7 @@
 int16_t PLAYER(octopssp_mtd_search)(board_t* brd, state_info_t* st, search_stack_t* ss, int16_t beta, int depth) {
     /* 0. Max Search Depth / Ply Safety Guard (Prevents array out-of-bounds on search stack) */
     if (ss->ply >= MAX_SEARCH_DEPTH - 1) {
+        ss->stats.nnue_evals++;
         return PLAYER(octopssp_eval_position)(brd, st);
     }
 

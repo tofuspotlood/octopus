@@ -29,11 +29,11 @@ bool octopssp_is_draw(const board_t* brd, const state_info_t* st, int ply) {
     const state_info_t* curr = st->previous;
 
     for (int i = 2; i <= st->halfmove_clock && curr != NULL && curr->previous != NULL; i += 2) {
-        curr = curr->previous; /* Step 1: Move to candidate ply N - i (same color turn) */
+        curr = curr->previous;
         if (curr != NULL && curr->zobrist == target_key) {
             return true;
         }
-        curr = curr->previous; /* Step 2: Step to next ply for subsequent 2-ply jump */
+        curr = curr->previous;
     }
 
     return false;

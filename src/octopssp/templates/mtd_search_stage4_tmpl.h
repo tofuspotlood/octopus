@@ -7,11 +7,15 @@
 
 int curr_ply = ss->ply;
 
+/* Increment Quiescent (d <= 0) Legal Node Counter */
+ss->stats.qnodes++;
+
 /* 1. Terminal Leaf Node PV Initialization */
 ss->pv_length[curr_ply] = 0;
 
 /* 2. Stand-Pat HalfKAv2 NNUE Leaf Evaluation */
 int16_t stand_pat = PLAYER(octopssp_eval_position)(brd, st);
+ss->stats.nnue_evals++;
 
 if (stand_pat >= beta) {
     return stand_pat;

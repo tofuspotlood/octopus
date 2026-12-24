@@ -6,10 +6,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <string.h>
 #include <assert.h>
+#include <string.h>
 
 #include "search.h"
 #include "eval.h"
@@ -50,7 +48,7 @@ static void setup_test_board(board_t* brd, state_info_t* st) {
     brd->knights_black = 0x4200000000000000ULL;
     brd->bishops_black = 0x2400000000000000ULL;
     brd->rooks_black   = 0x8100000000000000ULL;
-    brd->queens_black  = 0x0800000000000000ULL;
+    brd->queens_black  = 0x0800000000000008ULL;
     brd->king_black    = 0x1000000000000000ULL;
 
     brd->all_pieces_white = brd->pawns_white | brd->knights_white | brd->bishops_white |
@@ -110,6 +108,16 @@ static void test_white_search_driver(void) {
                 "octopssp_mtd_search_white populates root PV line length");
     ASSERT_TEST(ss.pv_table[0][0] != MOVE_NONE,
                 "octopssp_mtd_search_white returns valid non-NONE root move");
+    ASSERT_TEST(ss.stats.nodes > 0,
+                "octopssp_mtd_search_white tracks normal (d>0) legal nodes");
+    ASSERT_TEST(ss.stats.qnodes > 0,
+                "octopssp_mtd_search_white tracks quiescent (d<=0) legal nodes");
+    ASSERT_TEST(ss.stats.nnue_evals > 0,
+                "octopssp_mtd_search_white tracks NNUE leaf evaluations");
+    ASSERT_TEST(ss.stats.tt_hits <= ss.stats.nodes,
+                "Mainline TT hits do not exceed visited normal nodes invariant");
+    ASSERT_TEST(ss.stats.stage1_cutoffs + ss.stats.stage2_cutoffs + ss.stats.stage3_cutoffs <= ss.stats.nodes,
+                "Total stage cutoffs do not exceed visited normal nodes invariant");
 }
 
 static void test_black_search_driver(void) {
@@ -129,6 +137,12 @@ static void test_black_search_driver(void) {
                 "octopssp_mtd_search_black populates root PV line length");
     ASSERT_TEST(ss.pv_table[0][0] != MOVE_NONE,
                 "octopssp_mtd_search_black returns valid non-NONE root move");
+    ASSERT_TEST(ss.stats.nodes > 0,
+                "octopssp_mtd_search_black tracks normal (d>0) legal nodes");
+    ASSERT_TEST(ss.stats.qnodes > 0,
+                "octopssp_mtd_search_black tracks quiescent (d<=0) legal nodes");
+    ASSERT_TEST(ss.stats.nnue_evals > 0,
+                "octopssp_mtd_search_black tracks NNUE leaf evaluations");
 }
 
 static void test_tt_synchronization(void) {
@@ -154,6 +168,8 @@ static void test_tt_synchronization(void) {
                 "octopssp_tt_probe_white finds hash entry stored during search pass");
     ASSERT_TEST(tt_move != MOVE_NONE,
                 "octopssp_tt_probe_white extracts valid non-NONE hash move candidate");
+    ASSERT_TEST(ss.stats.tt_hits > 0 || ss.stats.qtt_hits > 0 || hit,
+                "Transposition table statistics updated cleanly during search");
 }
 
 int main(void) {

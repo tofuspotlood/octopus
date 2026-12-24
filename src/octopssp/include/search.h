@@ -31,11 +31,23 @@ typedef struct {
 } pv_slot_t;
 
 typedef struct {
+    uint64_t nodes;           /* Normal (d > 0) legal search nodes */
+    uint64_t qnodes;          /* Quiescent (d <= 0) legal search nodes */
+    uint64_t nnue_evals;      /* HalfKAv2 NNUE leaf evaluations */
+    uint64_t tt_hits;         /* Mainline Transposition Table hits */
+    uint64_t qtt_hits;        /* Quiescent Transposition Table hits */
+    uint64_t stage1_cutoffs;  /* Beta cutoffs caused by TT/Hash move */
+    uint64_t stage2_cutoffs;  /* Beta cutoffs caused by Tactical Captures */
+    uint64_t stage3_cutoffs;  /* Beta cutoffs caused by Quiet Moves */
+} search_stats_t;
+
+typedef struct {
     uint16_t pv_table[MAX_SEARCH_DEPTH][MAX_SEARCH_DEPTH];
     uint8_t  pv_length[MAX_SEARCH_DEPTH];
     uint16_t killer[MAX_SEARCH_DEPTH][2];
     int16_t  history[2][64][64];
     int      ply;
+    search_stats_t stats;
 } search_stack_t;
 
 /* Perspective-Split Search Driver Function Declarations */
@@ -64,6 +76,14 @@ static inline void octopssp_search_stack_init(search_stack_t* ss) {
         }
     }
     ss->ply = 0;
+    ss->stats.nodes = 0ULL;
+    ss->stats.qnodes = 0ULL;
+    ss->stats.nnue_evals = 0ULL;
+    ss->stats.tt_hits = 0ULL;
+    ss->stats.qtt_hits = 0ULL;
+    ss->stats.stage1_cutoffs = 0ULL;
+    ss->stats.stage2_cutoffs = 0ULL;
+    ss->stats.stage3_cutoffs = 0ULL;
 }
 
 #endif /* OCTOPSSP_SEARCH_H */
