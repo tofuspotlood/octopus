@@ -121,3 +121,6 @@ DEFINE_STR(STR_OPTION_BOOK_DEPTH,
 
 DEFINE_STR(STR_OPTION_UCI_CHESS960,
            "option name UCI_Chess960 type check default false\n")
+
+DEFINE_STR(STR_OPTION_EVAL_FILE,
+           "option name EvalFile type string default <empty>\n")

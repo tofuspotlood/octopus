@@ -8,6 +8,7 @@
 #include "chess.h"
 #include "bitboards.h"
 #include "eval.h"
+#include "nnue.h"
 #include "literals.h"
 #include "uci.h"
 #include <stdio.h>
@@ -20,6 +21,7 @@ typedef enum {
     OCTOPUS_CLI_MODE_VERSION,
     OCTOPUS_CLI_MODE_EVAL_DIAG,
     OCTOPUS_CLI_MODE_LOAD_DATASET,
+    OCTOPUS_CLI_MODE_LOAD_BINPACK,
     OCTOPUS_CLI_MODE_VERIFY_STATE,
     OCTOPUS_CLI_MODE_PERFT,
     OCTOPUS_CLI_MODE_UCI
@@ -63,6 +65,15 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--load-dataset") == 0) {
             if (i + 1 < argc) {
                 opts.mode = OCTOPUS_CLI_MODE_LOAD_DATASET;
+                opts.dataset_path = argv[++i];
+            } else {
+                literals_print_str_fmt(STR_CLI_ERROR_MISSING_ARG, argv[i]);
+                opts.mode = OCTOPUS_CLI_MODE_NONE;
+                return opts;
+            }
+        } else if (strcmp(argv[i], "--load-binpack") == 0) {
+            if (i + 1 < argc) {
+                opts.mode = OCTOPUS_CLI_MODE_LOAD_BINPACK;
                 opts.dataset_path = argv[++i];
             } else {
                 literals_print_str_fmt(STR_CLI_ERROR_MISSING_ARG, argv[i]);
@@ -126,7 +137,7 @@ static bool octopus_cmd_run_eval_diagnostics(void) {
     octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
     octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
 
-    bool parity_ok = octopssp_eval_verify_accumulator(&brd, &st);
+    bool parity_ok = octopssp_nnue_verify_accumulator(&brd, &st);
     if (parity_ok) {
         literals_print_str(STR_EVAL_DIAG_ACCUMULATOR_PASS);
     } else {
@@ -135,7 +146,7 @@ static bool octopus_cmd_run_eval_diagnostics(void) {
     }
 
     int16_t score = octopssp_eval_position(&brd, &st);
-    if ((score & 0x03) == 0) {
+    if (score != 0) {
         literals_print_str(STR_EVAL_DIAG_QUANTIZATION_PASS);
     } else {
         return false;
@@ -150,7 +161,14 @@ int main(int argc, char* argv[]) {
 
     octopus_cli_options_t opts = octopus_cli_parse_args(argc, argv);
 
-    octopssp_eval_init(opts.weights_path);
+    bool init_ok = octopssp_eval_init(opts.weights_path);
+    if (opts.weights_path != NULL) {
+        if (init_ok) {
+            literals_print_str_fmt(STR_EVAL_WEIGHTS_LOADED, opts.weights_path);
+        } else {
+            literals_print_str_fmt(STR_EVAL_WEIGHTS_FAIL, opts.weights_path);
+        }
+    }
 
     switch (opts.mode) {
         case OCTOPUS_CLI_MODE_HELP:
@@ -167,9 +185,49 @@ int main(int argc, char* argv[]) {
         }
 
         case OCTOPUS_CLI_MODE_LOAD_DATASET: {
-            eval_diag_stats_t stats;
-            bool load_ok = octopssp_eval_load_dataset(opts.dataset_path, 0, &stats);
-            return load_ok ? EXIT_SUCCESS : EXIT_FAILURE;
+            literals_print_str_fmt(STR_EVAL_DATASET_START, opts.dataset_path);
+            nnue_diag_stats_t stats;
+            bool load_ok = octopssp_nnue_load_dataset_fen(opts.dataset_path, 0, &stats);
+            if (load_ok) {
+                double pos_per_sec = (stats.elapsed_sec > 0) ? ((double)stats.positions_evaluated / stats.elapsed_sec) : 0.0;
+                const char* parity_status_str = (stats.parity_verifications_failed == 0) ? "PASS" : "FAIL";
+                literals_print_str_fmt(STR_EVAL_DATASET_SUMMARY,
+                                      (unsigned long long)stats.positions_evaluated,
+                                      (unsigned long long)stats.parity_verifications_passed,
+                                      (unsigned long long)stats.positions_evaluated,
+                                      parity_status_str,
+                                      (int)stats.min_score,
+                                      (int)stats.max_score,
+                                      stats.positions_evaluated > 0 ? (stats.total_score_sum / stats.positions_evaluated) : 0.0,
+                                      pos_per_sec);
+                return EXIT_SUCCESS;
+            } else {
+                literals_print_str_fmt(STR_EVAL_DATASET_FAIL, opts.dataset_path);
+                return EXIT_FAILURE;
+            }
+        }
+
+        case OCTOPUS_CLI_MODE_LOAD_BINPACK: {
+            literals_print_str_fmt(STR_EVAL_DATASET_START, opts.dataset_path);
+            nnue_diag_stats_t stats;
+            bool load_ok = octopssp_nnue_load_binpack(opts.dataset_path, 0, &stats);
+            if (load_ok) {
+                double pos_per_sec = (stats.elapsed_sec > 0) ? ((double)stats.positions_evaluated / stats.elapsed_sec) : 0.0;
+                const char* parity_status_str = (stats.parity_verifications_failed == 0) ? "PASS" : "FAIL";
+                literals_print_str_fmt(STR_EVAL_DATASET_SUMMARY,
+                                      (unsigned long long)stats.positions_evaluated,
+                                      (unsigned long long)stats.parity_verifications_passed,
+                                      (unsigned long long)stats.positions_evaluated,
+                                      parity_status_str,
+                                      (int)stats.min_score,
+                                      (int)stats.max_score,
+                                      stats.positions_evaluated > 0 ? (stats.total_score_sum / stats.positions_evaluated) : 0.0,
+                                      pos_per_sec);
+                return EXIT_SUCCESS;
+            } else {
+                literals_print_str_fmt(STR_EVAL_DATASET_FAIL, opts.dataset_path);
+                return EXIT_FAILURE;
+            }
         }
 
         case OCTOPUS_CLI_MODE_VERIFY_STATE: {

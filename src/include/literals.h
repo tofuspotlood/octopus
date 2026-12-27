@@ -56,6 +56,7 @@ typedef enum {
     STR_OPTION_OWN_BOOK,
     STR_OPTION_BOOK_DEPTH,
     STR_OPTION_UCI_CHESS960,
+    STR_OPTION_EVAL_FILE,
 
     /* Array Bounds Guard */
     STR_COUNT

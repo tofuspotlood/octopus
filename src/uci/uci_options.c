@@ -6,6 +6,7 @@
 
 #include "uci_options.h"
 #include "uci.h"
+#include "eval.h"
 #include "literals.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,7 @@ void octopus_uci_options_init_defaults(void) {
     g_uci_options.book_depth = 30;
     g_uci_options.uci_chess960 = false;
     g_uci_options.syzygy_path[0] = '\0';
+    g_uci_options.eval_file_path[0] = '\0';
 }
 
 void octopus_uci_print_options(void) {
@@ -35,6 +37,7 @@ void octopus_uci_print_options(void) {
     literals_print_str(STR_OPTION_OWN_BOOK);
     literals_print_str(STR_OPTION_BOOK_DEPTH);
     literals_print_str(STR_OPTION_UCI_CHESS960);
+    literals_print_str(STR_OPTION_EVAL_FILE);
 }
 
 void octopus_uci_cmd_setoption(const char* args_str) {
@@ -122,6 +125,10 @@ void octopus_uci_cmd_setoption(const char* args_str) {
     } else if (strcasecmp(name_buf, "SyzygyPath") == 0) {
         strncpy(g_uci_options.syzygy_path, val_buf, sizeof(g_uci_options.syzygy_path) - 1);
         g_uci_options.syzygy_path[sizeof(g_uci_options.syzygy_path) - 1] = '\0';
+    } else if (strcasecmp(name_buf, "EvalFile") == 0 || strcasecmp(name_buf, "EvalWeights") == 0) {
+        strncpy(g_uci_options.eval_file_path, val_buf, sizeof(g_uci_options.eval_file_path) - 1);
+        g_uci_options.eval_file_path[sizeof(g_uci_options.eval_file_path) - 1] = '\0';
+        octopssp_eval_init(g_uci_options.eval_file_path);
     } else {
         octopus_uci_print_unknown_param(name_buf);
     }
