@@ -12,7 +12,14 @@
 /* ------------------------------------------------------------------------- */
 
 /* Unified Mask-Aware Source Cursor & Flag Initialization */
-#define SET_FROMS_MASK(piece_field, mask, flag)                                 if (picker->froms == 0ULL) {                                                    picker->froms = brd->PLAYER(piece_field) & (mask);                          if (picker->froms == 0ULL) continue;                                    }                                                                           picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);                picker->froms = octopssp_blsr_u64(picker->froms);                           picker->current_flags = (flag)
+#define SET_FROMS_MASK(piece_field, mask, flag)                             \
+    if (picker->froms == 0ULL) {                                            \
+        picker->froms = brd->PLAYER(piece_field) & (mask);                  \
+        if (picker->froms == 0ULL) continue;                                \
+    }                                                                       \
+    picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);            \
+    picker->froms = octopssp_blsr_u64(picker->froms);                       \
+    picker->current_flags = (flag)
 
 /* Convenience Alias for Unmasked Standard Pieces (Defaults to FLAG_NORMAL) */
 #define SET_FROMS(piece_field) SET_FROMS_MASK(piece_field, ~0ULL, FLAG_NORMAL)
