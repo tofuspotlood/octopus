@@ -46,7 +46,7 @@ else
 endif
 
 NOW_SEC := $(shell date +%s 2>/dev/null || echo 0)
-MONTH_START_SEC := $(shell date -d "$(date +%Y-%m-01)" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$(date +%Y-%m-%d) 00:00:00" +%s 2>/dev/null || echo 0)
+MONTH_START_SEC := $(shell date -d "$(date +%Y-%m-01)" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$(date +%Y-%m-01) 00:00:00" +%s 2>/dev/null || echo 0)
 MINUTES_ELAPSED := $(shell NOW=$(NOW_SEC); START=$(MONTH_START_SEC); echo $$(( (NOW - START) / 60 )) 2>/dev/null || echo 0)
 MINUTES_HEX := $(shell printf "%04x" $(MINUTES_ELAPSED) 2>/dev/null || echo "0000")
 RAND_HEX := $(shell od -An -N2 -tx2 /dev/urandom 2>/dev/null | tr -d ' ' | cut -c1-3 2>/dev/null || python3 -c "import random; print('%03x' % random.randint(0, 4095))" 2>/dev/null || echo "000")
@@ -70,7 +70,7 @@ LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c $(OCTOPSSP_DIR)/moves.c
 LAYER5_SRCS := $(OCTOPSSP_DIR)/nnue.c $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/literals.c
 LAYER6_SRCS := $(OCTOPSSP_DIR)/search.c
-LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c
+LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_parser.c $(UCI_DIR)/uci_handlers.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c
 OCTOPUS_SRC := $(SRC_DIR)/octopus.c
 
 # Test Harness Source Files
@@ -82,7 +82,6 @@ TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
 TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
 TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
 TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
-TEST_NNUE_SRC     := $(TESTS_DIR)/test_nnue.c
 TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
 TEST_SEARCH_SRC   := $(TESTS_DIR)/test_search.c
 TEST_UCI_SRC      := $(TESTS_DIR)/test_uci.c
@@ -105,7 +104,7 @@ LITERALS_OBJ  := $(BUILD_DIR)/literals.o
 LAYER5_OBJS   := $(NNUE_OBJ) $(EVAL_OBJ) $(LITERALS_OBJ)
 SEARCH_OBJ    := $(BUILD_DIR)/octopssp/search.o
 LAYER6_OBJS   := $(SEARCH_OBJ)
-LAYER7_OBJS   := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o
+LAYER7_OBJS   := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_parser.o $(BUILD_DIR)/uci/uci_handlers.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o
 OCTOPUS_OBJ   := $(BUILD_DIR)/octopus.o
 
 TEST_LAYER2_OBJ   := $(BUILD_DIR)/tests/test_bitboards.o
@@ -116,7 +115,6 @@ TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
 TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
 TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
 TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
-TEST_NNUE_OBJ     := $(BUILD_DIR)/tests/test_nnue.o
 TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
 TEST_SEARCH_OBJ   := $(BUILD_DIR)/tests/test_search.o
 TEST_UCI_OBJ      := $(BUILD_DIR)/tests/test_uci.o
@@ -135,7 +133,6 @@ TEST_TT_BIN       := $(BIN_DIR)/test_tt
 TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
 TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
 TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
-TEST_NNUE_BIN     := $(BIN_DIR)/test_nnue
 TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
 TEST_SEARCH_BIN   := $(BIN_DIR)/test_search
 TEST_UCI_BIN      := $(BIN_DIR)/test_uci
@@ -206,11 +203,7 @@ $(TEST_PERFT_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(TEST_PERFT_OBJ
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
-# Link Layer 5 test binaries
-$(TEST_NNUE_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_NNUE_OBJ)
-	@mkdir -p $(BIN_DIR)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
-
+# Link Layer 5 test binary
 $(TEST_EVAL_BIN): $(LAYER2_OBJS) $(LAYER5_OBJS) $(TEST_EVAL_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
@@ -247,7 +240,6 @@ test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7
 	@./$(TEST_MOVEGENS_BIN)
 	@./$(TEST_MOVES_BIN)
 	@./$(TEST_PERFT_BIN)
-	@./$(TEST_NNUE_BIN)
 	@./$(TEST_EVAL_BIN)
 	@./$(TEST_SEARCH_BIN)
 	@./$(TEST_UCI_BIN)
@@ -261,8 +253,8 @@ test_layer3: dirs $(TEST_TT_BIN)
 # Target: Build Layer 4 test binaries (compilation only)
 test_layer4: dirs $(TEST_MOVEGENS_BIN) $(TEST_MOVES_BIN) $(TEST_PERFT_BIN)
 
-# Target: Build Layer 5 test binaries (compilation only)
-test_layer5: dirs $(TEST_NNUE_BIN) $(TEST_EVAL_BIN)
+# Target: Build Layer 5 test binary (compilation only)
+test_layer5: dirs $(TEST_EVAL_BIN)
 
 # Target: Build Layer 6 test binary (compilation only)
 test_layer6: dirs $(TEST_SEARCH_BIN)

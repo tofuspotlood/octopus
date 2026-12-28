@@ -21,6 +21,8 @@
 #include "state_info.h"
 #include "literals.h"
 #include "uci.h"
+#include "uci_parser.h"
+#include "uci_handlers.h"
 #include "uci_position.h"
 #include "uci_options.h"
 #include "uci_display.h"
@@ -249,15 +251,14 @@ static void test_uci_command_dispatch(void) {
     restore_stdout();
     ASSERT_TEST(octopus_board_check(&state->current_board), "Position setup with FEN and move list retains board validity");
 
-    /* 4. Search Dispatch & Token-Reflecting Unknown Command / Parameter Handling
-     * Language-Decoupled Audit: Verifies state invariants and query catalog via literals_get_str() */
+    /* 4. Direct X-Macro Table Parser Invariant Audit */
     suppress_stdout();
-    octopus_uci_execute_line("go");
-    octopus_uci_execute_line("go perft 3");
-    octopus_uci_execute_line("go eval");
-    octopus_uci_execute_line("go to-infinity-and-beyond");
-    octopus_uci_execute_line("what do you mean?");
-    octopus_uci_execute_line("stop now");
+    octopus_uci_parse_line("go");
+    octopus_uci_parse_line("go perft 3");
+    octopus_uci_parse_line("go eval");
+    octopus_uci_parse_line("go to-infinity-and-beyond");
+    octopus_uci_parse_line("what do you mean?");
+    octopus_uci_parse_line("stop now");
     restore_stdout();
     
     /* Verify string table accessors remain valid for active localization catalog */

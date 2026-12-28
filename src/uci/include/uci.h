@@ -39,10 +39,8 @@ void octopus_uci_loop(void);
 /* Single command dispatcher line parser (const-safe) */
 void octopus_uci_execute_line(const char* line_buf);
 
-/* Skeleton stop command handler to abort active search processes */
+/* Command handler wrappers for backward compatibility */
 void octopus_uci_cmd_stop(void);
-
-/* Search and benchmark command parser handler (go [perft <d> | eval]) */
 void octopus_uci_cmd_go(const char* args_str);
 
 /* Diagnostic Token Error Formatters */
