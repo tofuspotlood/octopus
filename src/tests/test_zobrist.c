@@ -81,7 +81,7 @@ static void test_memory_layout(void) {
 static void test_initialization_non_zero(void) {
     printf("\n--- Test Suite 2: Initialization & Non-Zero Keys Guarantee ---\n");
 
-    octopssp_zobrist_init();
+    octopus_zobrist_init();
 
     const uint64_t* flat_keys = (const uint64_t*)&zobrist;
     bool all_nonzero = true;
@@ -117,10 +117,10 @@ static void test_reproducibility_and_reentrancy(void) {
     zobrist_keys_t saved_keys = zobrist;
 
     /* Re-invoke initialization without wiping memory to test idempotent re-entrancy */
-    octopssp_zobrist_init();
+    octopus_zobrist_init();
 
     ASSERT_TEST(memcmp(&saved_keys, &zobrist, sizeof(zobrist)) == 0,
-                "Re-running octopssp_zobrist_init() yields bit-for-bit identical key table");
+                "Re-running octopus_zobrist_init() yields bit-for-bit identical key table");
 }
 
 static void test_entropy_and_hamming_distance(void) {

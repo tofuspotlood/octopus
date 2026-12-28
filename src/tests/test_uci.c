@@ -73,6 +73,7 @@ static void test_uci_init_and_defaults(void) {
     printf("\n--- Test Suite 1: Gateway Initialization & Default Options ---\n");
 
     octopssp_init_bitboards();
+    octopus_zobrist_init();
 
     suppress_stdout();
     octopus_uci_init();

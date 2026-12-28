@@ -198,7 +198,7 @@ int main(void) {
 #if defined(DEBUG)
     printf("[Init] Initializing Layer 2 Zobrist Key Substrate (792 keys)...\n");
 #endif
-    octopssp_zobrist_init();
+    octopus_zobrist_init();
 
 #if defined(DEBUG)
     printf("[Init] Initializing Layer 3 Transposition Table (16 MB)...\n");

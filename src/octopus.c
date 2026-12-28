@@ -160,7 +160,7 @@ static bool octopus_cmd_run_eval_diagnostics(void) {
 
 int main(int argc, char* argv[]) {
     octopssp_init_bitboards();
-    octopssp_zobrist_init();
+    octopus_zobrist_init();
 
     octopus_cli_options_t opts = octopus_cli_parse_args(argc, argv);
 

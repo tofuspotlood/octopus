@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "types.h"
+#include "state_info.h"
 
 /* 
  * Mathematically Proven Linear-Independent Zobrist MT19937 Seed
@@ -36,6 +38,9 @@ typedef struct {
 extern zobrist_keys_t zobrist;
 
 /* Kernel initialization entry point */
-void octopssp_zobrist_init(void);
+void octopus_zobrist_init(void);
+
+/* Recalculates full 792-key Zobrist hash signature from scratch */
+uint64_t octopus_zobrist_calculate(const board_t* brd, const state_info_t* st);
 
 #endif /* OCTOPSSP_ZOBRIST_H */
