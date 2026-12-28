@@ -27,7 +27,7 @@ uci_state_t* octopus_uci_get_state(void) {
 void octopus_uci_init(void) {
     memset(&g_uci_state, 0, sizeof(g_uci_state));
     octopus_uci_options_init_defaults();
-    octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &g_uci_state.current_board, &g_uci_state.current_state);
+    octopus_board_set_fen(OCTOPUS_STARTPOS_FEN, &g_uci_state.current_board, &g_uci_state.current_state);
     g_uci_state.quit_flag = false;
     g_uci_state.uci_handshake_done = false;
     g_uci_state.is_searching = false;

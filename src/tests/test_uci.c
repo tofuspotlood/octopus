@@ -108,18 +108,18 @@ static void test_uci_fen_parsing(void) {
 
     /* 1. Standard Startpos FEN */
     suppress_stdout();
-    bool ok = octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &brd, &st);
+    bool ok = octopus_board_set_fen(OCTOPUS_STARTPOS_FEN, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses standard startpos FEN successfully");
+    ASSERT_TEST(ok, "octopus_board_set_fen parses standard startpos FEN successfully");
     ASSERT_TEST(st.castling_rights == 0x0F, "Startpos FEN sets full castling rights (0x0F)");
     ASSERT_TEST(st.en_passant_sq == SQ_NONE, "Startpos FEN sets en_passant_sq to SQ_NONE");
 
     suppress_stdout();
-    octopus_fen_export(&brd, &st, fen_out, sizeof(fen_out));
+    octopus_board_get_fen(&brd, &st, fen_out, sizeof(fen_out));
     restore_stdout();
 
-    ASSERT_TEST(strcmp(fen_out, OCTOPUS_STARTPOS_FEN) == 0, "octopus_fen_export reproduces exact startpos FEN string");
+    ASSERT_TEST(strcmp(fen_out, OCTOPUS_STARTPOS_FEN) == 0, "octopus_board_get_fen reproduces exact startpos FEN string");
 
     uint64_t zob_calc = octopus_zobrist_calculate(&brd, &st);
     ASSERT_TEST(zob_calc == brd.zobrist, "Recalculated Zobrist key matches board Zobrist hash");
@@ -127,10 +127,10 @@ static void test_uci_fen_parsing(void) {
     /* 2. KiwiPete Complex Position FEN */
     const char* kiwipete_fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1pw1PN2/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
     suppress_stdout();
-    ok = octopus_fen_parse(kiwipete_fen, &brd, &st);
+    ok = octopus_board_set_fen(kiwipete_fen, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses KiwiPete complex benchmark position FEN");
+    ASSERT_TEST(ok, "octopus_board_set_fen parses KiwiPete complex benchmark position FEN");
     ASSERT_TEST(st.castling_rights == (CASTLE_WK_MASK | CASTLE_WQ_MASK | CASTLE_BK_MASK | CASTLE_BQ_MASK),
                 "KiwiPete FEN sets all 4 castling rights bits");
     ASSERT_TEST(octopus_board_check(&brd), "KiwiPete position passes dual-perspective board check");
@@ -138,22 +138,22 @@ static void test_uci_fen_parsing(void) {
     /* 3. En-Passant Active Square FEN */
     const char* ep_fen = "rnbqkbnr/ppppp1pp/8/8/4Pp2/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
     suppress_stdout();
-    ok = octopus_fen_parse(ep_fen, &brd, &st);
+    ok = octopus_board_set_fen(ep_fen, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses active en-passant square FEN");
+    ASSERT_TEST(ok, "octopus_board_set_fen parses active en-passant square FEN");
     ASSERT_TEST(st.en_passant_sq == SQ_E3, "En-passant target square correctly mapped to SQ_E3");
 
     /* 4. Invalid FEN Error Handling */
     suppress_stdout();
-    bool err1 = octopus_fen_parse(NULL, &brd, &st);
-    bool err2 = octopus_fen_parse("", &brd, &st);
-    bool err3 = octopus_fen_parse("invalid_fen_format", &brd, &st);
+    bool err1 = octopus_board_set_fen(NULL, &brd, &st);
+    bool err2 = octopus_board_set_fen("", &brd, &st);
+    bool err3 = octopus_board_set_fen("invalid_fen_format", &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(err1 == false, "octopus_fen_parse rejects NULL input string");
-    ASSERT_TEST(err2 == false, "octopus_fen_parse rejects empty input string");
-    ASSERT_TEST(err3 == false, "octopus_fen_parse rejects malformed input string");
+    ASSERT_TEST(err1 == false, "octopus_board_set_fen rejects NULL input string");
+    ASSERT_TEST(err2 == false, "octopus_board_set_fen rejects empty input string");
+    ASSERT_TEST(err3 == false, "octopus_board_set_fen rejects malformed input string");
 }
 
 /* ------------------------------------------------------------------------- */

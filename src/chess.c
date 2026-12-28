@@ -1,12 +1,17 @@
 /* ========================================================================= */
 /* src/chess.c - Layer 2: General Chess Helper Kernel Implementation        */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
-/* Standard: C11 (-std=c11)                                                  */
+/* Standard: C11 (-std=c11) + POSIX.1-2008                                   */
 /* ========================================================================= */
+
+#define _POSIX_C_SOURCE 200809L
 
 #include "chess.h"
 #include "bitboards.h"
+#include "zobrist.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <ctype.h>
 
 #define FILE_A_MASK 0x0101010101010101ULL
@@ -407,7 +412,8 @@ bool octopus_board_check(const board_t* brd) {
     return true;
 }
 
-bool octopus_chess_parse_fen(const char* fen_str, board_t* brd) {
+/* Private internal helper: parses piece placement tokens into board_t piece bitboards */
+static bool parse_piece_placement(const char* fen_str, board_t* brd) {
     if (!fen_str || !brd) return false;
 
     octopus_board_clear(brd);
@@ -452,6 +458,156 @@ bool octopus_chess_parse_fen(const char* fen_str, board_t* brd) {
     }
 
     return (brd->king_white != 0ULL && brd->king_black != 0ULL);
+}
+
+bool octopus_board_set_fen(const char* fen_str, board_t* brd, state_info_t* st) {
+    if (!fen_str || !brd || !st) return false;
+
+    /* 1. Delegate piece placement parsing & king presence verification to internal static helper */
+    if (!parse_piece_placement(fen_str, brd)) {
+        return false;
+    }
+
+    /* 2. Initialize search stack state info frame */
+    octopssp_state_init(st);
+
+    /* 3. Tokenize FEN metadata fields */
+    char fen_copy[512];
+    strncpy(fen_copy, fen_str, sizeof(fen_copy) - 1);
+    fen_copy[sizeof(fen_copy) - 1] = '\0';
+
+    char* token_context = NULL;
+    char* placement_tok = strtok_r(fen_copy, " ", &token_context);
+    char* active_tok    = strtok_r(NULL, " ", &token_context);
+    char* castling_tok  = strtok_r(NULL, " ", &token_context);
+    char* ep_tok        = strtok_r(NULL, " ", &token_context);
+    char* halfmove_tok  = strtok_r(NULL, " ", &token_context);
+    char* fullmove_tok  = strtok_r(NULL, " ", &token_context);
+
+    if (!placement_tok || !active_tok) {
+        return false;
+    }
+
+    /* 4. Parse Active Side to Move */
+    color_t active_color = (active_tok[0] == 'b' || active_tok[0] == 'B') ? COLOR_BLACK : COLOR_WHITE;
+
+    /* 5. Parse Castling Rights */
+    uint8_t castling = 0;
+    if (castling_tok && strcmp(castling_tok, "-") != 0) {
+        if (strchr(castling_tok, 'K')) castling |= CASTLE_WK_MASK;
+        if (strchr(castling_tok, 'Q')) castling |= CASTLE_WQ_MASK;
+        if (strchr(castling_tok, 'k')) castling |= CASTLE_BK_MASK;
+        if (strchr(castling_tok, 'q')) castling |= CASTLE_BQ_MASK;
+    }
+    st->castling_rights = castling;
+
+    /* 6. Parse En-Passant Target Square */
+    if (ep_tok && strcmp(ep_tok, "-") != 0 && strlen(ep_tok) >= 2) {
+        int ep_f = ep_tok[0] - 'a';
+        int ep_r = ep_tok[1] - '1';
+        if (ep_f >= 0 && ep_f < 8 && ep_r >= 0 && ep_r < 8) {
+            st->en_passant_sq = (square_t)(ep_r * 8 + ep_f);
+        } else {
+            st->en_passant_sq = SQ_NONE;
+        }
+    } else {
+        st->en_passant_sq = SQ_NONE;
+    }
+
+    /* 7. Parse Halfmove Clock & Fullmove Number */
+    uint16_t hm = halfmove_tok ? (uint16_t)atoi(halfmove_tok) : 0;
+    uint16_t fm = fullmove_tok ? (uint16_t)atoi(fullmove_tok) : 1;
+    if (fm < 1) fm = 1;
+
+    st->halfmove_clock = hm;
+    st->game_ply = (uint16_t)((fm - 1) * 2 + (active_color == COLOR_BLACK ? 1 : 0));
+
+    /* 8. Recalculate 792-Key Zobrist Signature & Verify Board Invariants */
+    uint64_t zob = octopus_zobrist_calculate(brd, st);
+    brd->zobrist = zob;
+    st->zobrist = zob;
+
+    return octopus_board_check(brd);
+}
+
+void octopus_board_get_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len) {
+    if (!brd || !st || !out_buf || buf_len == 0) return;
+
+    static const char piece_chars[7][2] = {
+        {'.', '.'}, {'P', 'p'}, {'N', 'n'}, {'B', 'b'}, {'R', 'r'}, {'Q', 'q'}, {'K', 'k'}
+    };
+
+    char placement[128];
+    size_t pos = 0;
+
+    for (int rank = 7; rank >= 0; --rank) {
+        int empty_count = 0;
+        for (int file = 0; file < 8; ++file) {
+            square_t sq = (square_t)(rank * 8 + file);
+            bitboard_t mask = 1ULL << sq;
+
+            if (brd->all_pieces & mask) {
+                if (empty_count > 0) {
+                    pos += snprintf(placement + pos, sizeof(placement) - pos, "%d", empty_count);
+                    empty_count = 0;
+                }
+                piece_type_t pc = PIECE_TYPE_NONE;
+                color_t col = COLOR_WHITE;
+                if (brd->all_pieces_white & mask) {
+                    col = COLOR_WHITE;
+                    if (brd->pawns_white & mask) pc = PIECE_TYPE_PAWN;
+                    else if (brd->knights_white & mask) pc = PIECE_TYPE_KNIGHT;
+                    else if (brd->bishops_white & mask) pc = PIECE_TYPE_BISHOP;
+                    else if (brd->rooks_white & mask) pc = PIECE_TYPE_ROOK;
+                    else if (brd->queens_white & mask) pc = PIECE_TYPE_QUEEN;
+                    else if (brd->king_white & mask) pc = PIECE_TYPE_KING;
+                } else {
+                    col = COLOR_BLACK;
+                    if (brd->pawns_black & mask) pc = PIECE_TYPE_PAWN;
+                    else if (brd->knights_black & mask) pc = PIECE_TYPE_KNIGHT;
+                    else if (brd->bishops_black & mask) pc = PIECE_TYPE_BISHOP;
+                    else if (brd->rooks_black & mask) pc = PIECE_TYPE_ROOK;
+                    else if (brd->queens_black & mask) pc = PIECE_TYPE_QUEEN;
+                    else if (brd->king_black & mask) pc = PIECE_TYPE_KING;
+                }
+                placement[pos++] = piece_chars[pc][col];
+            } else {
+                empty_count++;
+            }
+        }
+        if (empty_count > 0) {
+            pos += snprintf(placement + pos, sizeof(placement) - pos, "%d", empty_count);
+        }
+        if (rank > 0) {
+            placement[pos++] = '/';
+        }
+    }
+    placement[pos] = '\0';
+
+    color_t active_color = (st->game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
+    const char* active_str = (active_color == COLOR_BLACK) ? "b" : "w";
+
+    char castling_str[16];
+    size_t c_pos = 0;
+    if (st->castling_rights & CASTLE_WK_MASK) castling_str[c_pos++] = 'K';
+    if (st->castling_rights & CASTLE_WQ_MASK) castling_str[c_pos++] = 'Q';
+    if (st->castling_rights & CASTLE_BK_MASK) castling_str[c_pos++] = 'k';
+    if (st->castling_rights & CASTLE_BQ_MASK) castling_str[c_pos++] = 'q';
+    if (c_pos == 0) castling_str[c_pos++] = '-';
+    castling_str[c_pos] = '\0';
+
+    char ep_str[16];
+    if (st->en_passant_sq < 64) {
+        snprintf(ep_str, sizeof(ep_str), "%c%d", 'a' + (st->en_passant_sq % 8), 1 + (st->en_passant_sq / 8));
+    } else {
+        snprintf(ep_str, sizeof(ep_str), "-");
+    }
+
+    uint16_t fullmove = (uint16_t)(st->game_ply / 2 + 1);
+
+    snprintf(out_buf, buf_len, "%s %s %s %s %u %u",
+             placement, active_str, castling_str, ep_str,
+             st->halfmove_clock, fullmove);
 }
 
 uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq) {

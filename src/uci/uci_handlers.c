@@ -115,5 +115,5 @@ void octopus_uci_handler_display(const char* args) {
 void octopus_uci_handler_ucinewgame(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
-    octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
+    octopus_board_set_fen(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
 }

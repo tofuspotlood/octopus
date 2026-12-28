@@ -19,18 +19,6 @@
 /* Standard Chess Startpos FEN String Literal */
 #define OCTOPUS_STARTPOS_FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
-/* Castling Rights Bitfield Masks */
-#define CASTLE_WK_MASK 1U
-#define CASTLE_WQ_MASK 2U
-#define CASTLE_BK_MASK 4U
-#define CASTLE_BQ_MASK 8U
-
-/* Parses standard FEN string into board_t and state_info_t substrates */
-bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st);
-
-/* Exports current board_t and state_info_t parameters to standard FEN string */
-void octopus_fen_export(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len);
-
 /* Processes UCI 'position' command token stream (const-safe) */
 void octopus_uci_cmd_position(const char* args_str);
 

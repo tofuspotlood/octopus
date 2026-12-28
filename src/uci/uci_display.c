@@ -53,7 +53,7 @@ void octopus_uci_cmd_display(const board_t* brd, const state_info_t* st) {
     printf("   a   b   c   d   e   f   g   h\n\n");
 
     char fen_buf[512];
-    octopus_fen_export(brd, st, fen_buf, sizeof(fen_buf));
+    octopus_board_get_fen(brd, st, fen_buf, sizeof(fen_buf));
 
     color_t active_side = (st->game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
     bool valid = octopus_board_check(brd);

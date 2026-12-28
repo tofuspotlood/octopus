@@ -9,21 +9,17 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
-#if __has_include("types.h")
 #include "types.h"
-#elif __has_include("octopssp/include/types.h")
-#include "octopssp/include/types.h"
-#else
-#include "../types.h"
-#endif
-
-#if __has_include("state_info.h")
 #include "state_info.h"
-#elif __has_include("octopssp/include/state_info.h")
-#include "octopssp/include/state_info.h"
-#else
-#include "../state_info.h"
+
+/* Castling Rights Bitfield Masks */
+#ifndef CASTLE_WK_MASK
+#define CASTLE_WK_MASK 1U
+#define CASTLE_WQ_MASK 2U
+#define CASTLE_BK_MASK 4U
+#define CASTLE_BQ_MASK 8U
 #endif
 
 /* Resets board_t struct to a completely empty state */
@@ -44,12 +40,15 @@ void octopus_board_update_pins(board_t* brd, color_t side);
  * Returns true if board_t is 100% internally consistent, false otherwise. */
 bool octopus_board_check(const board_t* brd);
 
-/* Parses a pure piece-placement FEN string into board_t.
- * Resets the board, populates piece bitboards and occupancies, and verifies king presence.
- * Returns true if both white and black kings are present, false otherwise. */
-bool octopus_chess_parse_fen(const char* fen_str, board_t* brd);
+/* Parses a complete FEN string into board_t and state_info_t, initializing piece occupancies,
+ * active side to move, castling rights, en-passant square, halfmove clock, game ply, and Zobrist key.
+ * Returns true if the board position is structurally valid and both kings are present. */
+bool octopus_board_set_fen(const char* fen_str, board_t* brd, state_info_t* st);
 
-/* Extracts piece type (1..6 for friendly, 7..12 for enemy relative to perspective) and oriented square (flipped for black perspective) */
+/* Exports internal board_t and state_info_t state back into a standard FEN string buffer. */
+void octopus_board_get_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len);
+
+/* Extracts piece type and oriented square relative to perspective */
 uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);
 
 #endif /* OCTOPSSP_CHESS_H */

@@ -1,8 +1,8 @@
-/* ========================================================================= */
-/* tests/test_chess.c - Layer 1: Chess Utility Kernel Verification Suite    */
-/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
-/* Standard: C11 (-std=c11)                                                  */
-/* ========================================================================= */
+/* =========================================================================
+ * tests/test_chess.c - Layer 2: Chess Utility Kernel Verification Suite
+ * Project: Octopus Ecosystem / OctoPSSP Search Kernel
+ * Standard: C11 (-std=c11)
+ * ========================================================================= */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -224,35 +224,39 @@ static void test_state_info_init(void) {
     ASSERT_TEST(st.previous == NULL, "octopssp_state_init resets previous pointer to NULL");
 }
 
-static void test_chess_parse_fen(void) {
-    printf("\n--- Test Suite 6: Pure Piece-Placement FEN Parse Verification ---\n");
+static void test_board_set_fen(void) {
+    printf("\n--- Test Suite 6: Full Board & State FEN Parse Verification ---\n");
 
     board_t brd;
+    state_info_t st;
 
     /* 1. Standard start position FEN */
-    bool ok1 = octopus_chess_parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &brd);
-    ASSERT_TEST(ok1 == true, "octopus_chess_parse_fen parses standard startpos FEN");
-    ASSERT_TEST(octopus_board_check(&brd) == true, "octopus_chess_parse_fen produces 100% structurally sound board");
+    bool ok1 = octopus_board_set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &brd, &st);
+    ASSERT_TEST(ok1 == true, "octopus_board_set_fen parses standard startpos FEN");
+    ASSERT_TEST(octopus_board_check(&brd) == true, "octopus_board_set_fen produces 100% structurally sound board");
+    ASSERT_TEST(st.castling_rights == 0x0F, "octopus_board_set_fen initializes castling rights");
 
     /* 2. Custom FEN string */
-    bool ok2 = octopus_chess_parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &brd);
-    ASSERT_TEST(ok2 == true, "octopus_chess_parse_fen parses KiwiPete position FEN");
+    bool ok2 = octopus_board_set_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &brd, &st);
+    ASSERT_TEST(ok2 == true, "octopus_board_set_fen parses KiwiPete position FEN");
     ASSERT_TEST(brd.king_white != 0ULL && brd.king_black != 0ULL, "KiwiPete position contains both kings");
 
-    /* 3. Reject invalid input: NULL string or board */
-    ASSERT_TEST(octopus_chess_parse_fen(NULL, &brd) == false, "octopus_chess_parse_fen rejects NULL FEN string");
-    ASSERT_TEST(octopus_chess_parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR", NULL) == false, "octopus_chess_parse_fen rejects NULL board pointer");
+    /* 3. Reject invalid input: NULL string, board, or state */
+    ASSERT_TEST(octopus_board_set_fen(NULL, &brd, &st) == false, "octopus_board_set_fen rejects NULL FEN string");
+    ASSERT_TEST(octopus_board_set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR", NULL, &st) == false, "octopus_board_set_fen rejects NULL board pointer");
+    ASSERT_TEST(octopus_board_set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR", &brd, NULL) == false, "octopus_board_set_fen rejects NULL state pointer");
 
     /* 4. Reject position missing a king */
-    bool ok_nokey = octopus_chess_parse_fen("8/8/8/8/8/8/8/8", &brd);
-    ASSERT_TEST(ok_nokey == false, "octopus_chess_parse_fen rejects empty position missing kings");
+    bool ok_nokey = octopus_board_set_fen("8/8/8/8/8/8/8/8 w - - 0 1", &brd, &st);
+    ASSERT_TEST(ok_nokey == false, "octopus_board_set_fen rejects empty position missing kings");
 }
 
 static void test_oriented_piece_and_sq(void) {
     printf("\n--- Test Suite 7: Oriented Piece and Square Extraction Verification ---\n");
 
     board_t brd;
-    octopus_chess_parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &brd);
+    state_info_t st;
+    octopus_board_set_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", &brd, &st);
 
     square_t out_sq;
     /* White Knight at E5 (SQ_E5 = 36) from White Perspective */
@@ -272,7 +276,7 @@ static void test_oriented_piece_and_sq(void) {
 
 int main(void) {
     printf("=====================================================\n");
-    printf("  OctoPSSP Kernel: Layer 1 Chess Helpers Test Suite  \n");
+    printf("  OctoPSSP Kernel: Layer 2 Chess Helpers Test Suite  \n");
     printf("=====================================================\n");
 
     /* Initialize runtime attack & ray lookup tables */
@@ -283,7 +287,7 @@ int main(void) {
     test_board_attacks_and_pins();
     test_board_check_positive_and_fault_injection();
     test_state_info_init();
-    test_chess_parse_fen();
+    test_board_set_fen();
     test_oriented_piece_and_sq();
 
     printf("\n=====================================================\n");
