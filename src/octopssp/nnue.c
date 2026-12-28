@@ -137,8 +137,8 @@ static void octopssp_nnue_init_default_baseline(HalfKAv2_NNUEWeights* weights) {
         }
 
         int16_t weight_val = (pc <= 6) ? (material_val / 10) : -(material_val / 10);
-        for (size_t i = 0; i < 32; ++i) {
-            weights->ft_weights[idx * 32 + i] = weight_val;
+        for (size_t i = 0; i < NNUE_ACCUMULATOR_SIZE; ++i) {
+            weights->ft_weights[idx * NNUE_ACCUMULATOR_SIZE + i] = weight_val;
         }
     }
 
@@ -166,14 +166,26 @@ static void octopssp_nnue_init_default_baseline(HalfKAv2_NNUEWeights* weights) {
 bool octopssp_nnue_init(const char* weights_file) {
     bool loaded_successfully = false;
 
+    /* Always populate spatial factorizer lookup table regardless of weight source */
+    octopssp_nnue_init_factorizer_table();
+
     if (weights_file != NULL && strlen(weights_file) > 0) {
         FILE* file_ptr = fopen(weights_file, "rb");
         if (file_ptr != NULL) {
-            size_t read_bytes = fread(&g_nnue_weights, 1, sizeof(g_nnue_weights), file_ptr);
-            fclose(file_ptr);
-            if (read_bytes == sizeof(g_nnue_weights)) {
-                loaded_successfully = true;
+            fseek(file_ptr, 0, SEEK_END);
+            long file_size = ftell(file_ptr);
+            fseek(file_ptr, 0, SEEK_SET);
+
+            if (file_size == (long)sizeof(HalfKAv2_NNUEWeights)) {
+                size_t read_bytes = fread(&g_nnue_weights, 1, sizeof(g_nnue_weights), file_ptr);
+                if (read_bytes == sizeof(g_nnue_weights)) {
+                    loaded_successfully = true;
+                }
+            } else {
+                fprintf(stderr, "[ERROR] Weight binary size mismatch: '%s' is %ld bytes, expected %1u bytes.\n",
+                        weights_file, file_size, (unsigned int)sizeof(HalfKAv2_NNUEWeights));
             }
+            fclose(file_ptr);
         }
     } else {
         /* No file path specified: use default baseline without signaling failure */
@@ -226,9 +238,9 @@ void octopssp_nnue_refresh_accumulator(const board_t* brd, nnue_accumulator_t* a
         if (pc >= 1 && pc <= 12) {
             uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(oriented_sq, pc, oriented_king_sq);
             if (feature_idx < NNUE_FEATURE_SIZE) {
-                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * 32];
+                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * NNUE_ACCUMULATOR_SIZE];
                 for (size_t i = 0; i < NNUE_ACCUMULATOR_SIZE; ++i) {
-                    acc->accumulation[p_idx][i] += weights[i % 32];
+                    acc->accumulation[p_idx][i] += weights[i];
                 }
             }
         }
@@ -257,9 +269,9 @@ bool octopssp_nnue_update_accumulator(const state_info_t* st, nnue_accumulator_t
         if (from_sq <= SQ_H8 && piece < 14) {
             uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(from_sq, piece, SQ_E1);
             if (feature_idx < NNUE_FEATURE_SIZE) {
-                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * 32];
+                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * NNUE_ACCUMULATOR_SIZE];
                 for (size_t j = 0; j < NNUE_ACCUMULATOR_SIZE; ++j) {
-                    acc->accumulation[p_idx][j] -= weights[j % 32];
+                    acc->accumulation[p_idx][j] -= weights[j];
                 }
             }
         }
@@ -267,9 +279,9 @@ bool octopssp_nnue_update_accumulator(const state_info_t* st, nnue_accumulator_t
         if (to_sq <= SQ_H8 && piece < 14) {
             uint16_t feature_idx = HALFKA_V2_ORIENTED_INDEX(to_sq, piece, SQ_E1);
             if (feature_idx < NNUE_FEATURE_SIZE) {
-                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * 32];
+                const int16_t* weights = &g_nnue_weights.ft_weights[feature_idx * NNUE_ACCUMULATOR_SIZE];
                 for (size_t j = 0; j < NNUE_ACCUMULATOR_SIZE; ++j) {
-                    acc->accumulation[p_idx][j] += weights[j % 32];
+                    acc->accumulation[p_idx][j] += weights[j];
                 }
             }
         }

@@ -6,8 +6,10 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
+#include <assert.h>
 
 #include "search.h"
 #include "eval.h"
@@ -35,30 +37,33 @@ static int tests_passed = 0;
     } while (0)
 
 static void setup_test_board(board_t* brd, state_info_t* st) {
-    memset(brd, 0, sizeof(board_t));
+    octopus_board_clear(brd);
 
-    brd->pawns_white   = 0x000000000000FF00ULL;
-    brd->knights_white = 0x0000000000000042ULL;
-    brd->bishops_white = 0x0000000000000024ULL;
-    brd->rooks_white   = 0x0000000000000081ULL;
-    brd->queens_white  = 0x0000000000000008ULL;
-    brd->king_white    = 0x0000000000000010ULL;
+    /* White pieces */
+    octopus_board_set_piece(brd, SQ_A1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_B1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_C1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_D1, PIECE_TYPE_QUEEN,  COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_E1, PIECE_TYPE_KING,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_F1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_G1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_H1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A2 + file, PIECE_TYPE_PAWN, COLOR_WHITE);
+    }
 
-    brd->pawns_black   = 0x00FF000000000000ULL;
-    brd->knights_black = 0x4200000000000000ULL;
-    brd->bishops_black = 0x2400000000000000ULL;
-    brd->rooks_black   = 0x8100000000000000ULL;
-    brd->queens_black  = 0x0800000000000008ULL;
-    brd->king_black    = 0x1000000000000000ULL;
-
-    brd->all_pieces_white = brd->pawns_white | brd->knights_white | brd->bishops_white |
-                            brd->rooks_white | brd->queens_white | brd->king_white;
-    brd->all_pieces_black = brd->pawns_black | brd->knights_black | brd->bishops_black |
-                            brd->rooks_black | brd->queens_black | brd->king_black;
-    brd->all_pieces = brd->all_pieces_white | brd->all_pieces_black;
-
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    /* Black pieces */
+    octopus_board_set_piece(brd, SQ_A8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_B8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_C8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_D8, PIECE_TYPE_QUEEN,  COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_E8, PIECE_TYPE_KING,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_F8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_G8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_H8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A7 + file, PIECE_TYPE_PAWN, COLOR_BLACK);
+    }
 
     octopssp_state_init(st);
     st->castling_rights = 0x0F;
@@ -143,6 +148,10 @@ static void test_black_search_driver(void) {
                 "octopssp_mtd_search_black tracks quiescent (d<=0) legal nodes");
     ASSERT_TEST(ss.stats.nnue_evals > 0,
                 "octopssp_mtd_search_black tracks NNUE leaf evaluations");
+    ASSERT_TEST(ss.stats.tt_hits <= ss.stats.nodes,
+                "Mainline TT hits do not exceed visited normal nodes invariant");
+    ASSERT_TEST(ss.stats.stage1_cutoffs + ss.stats.stage2_cutoffs + ss.stats.stage3_cutoffs <= ss.stats.nodes,
+                "Total stage cutoffs do not exceed visited normal nodes invariant");
 }
 
 static void test_tt_synchronization(void) {
@@ -168,7 +177,7 @@ static void test_tt_synchronization(void) {
                 "octopssp_tt_probe_white finds hash entry stored during search pass");
     ASSERT_TEST(tt_move != MOVE_NONE,
                 "octopssp_tt_probe_white extracts valid non-NONE hash move candidate");
-    ASSERT_TEST(ss.stats.tt_hits > 0 || ss.stats.qtt_hits > 0 || hit,
+    ASSERT_TEST(ss.stats.tt_hits > 0 || ss.stats.qtt_hits > 0,
                 "Transposition table statistics updated cleanly during search");
 }
 

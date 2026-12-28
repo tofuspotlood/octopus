@@ -39,7 +39,7 @@ int16_t PLAYER(octopssp_eval_position)(const board_t* brd, state_info_t* st) {
         for (size_t j = 0; j < 512; ++j) {
             sum += l1_inputs[j] * (int32_t)g_nnue_weights.l1_weights[i * 512 + j];
         }
-        l1_outputs[i] = sqr_clipped_relu((int16_t)(sum >> 6));
+        l1_outputs[i] = sqr_clipped_relu(saturate_to_int16(sum >> 6));
     }
 
     /* Stage 3: Dense Layer 2 Forward Vector Evaluation (32 -> 1) */
@@ -48,12 +48,10 @@ int16_t PLAYER(octopssp_eval_position)(const board_t* brd, state_info_t* st) {
         raw_score += l1_outputs[i] * (int32_t)g_nnue_weights.l2_weights[i];
     }
 
-    /* Stage 4: MTD(f) Score Step Quantization (Score & ~0x03) */
-    int16_t score_val = (int16_t)(raw_score >> 4);
-    int16_t quantized_score = (score_val >= 0)
-        ? (int16_t)(score_val & ~0x03)
-        : (int16_t)(-((-score_val) & ~0x03));
+    /* Stage 4: Symmetric MTD(f) Score Step Quantization & Saturation Safeguard */
+    int32_t abs_score = (raw_score < 0) ? -raw_score : raw_score;
+    int16_t quantized_abs = saturate_to_int16(abs_score >> 4) & ~0x03;
+    int16_t final_score = (raw_score < 0) ? -quantized_abs : quantized_abs;
 
-    /* Return point-of-view evaluation score directly */
-    return quantized_score;
+    return final_score;
 }

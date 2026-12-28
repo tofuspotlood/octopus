@@ -20,9 +20,8 @@
 /* HalfKAv2_hm NNUE Dimension Constants */
 #define NNUE_ACCUMULATOR_SIZE 256
 #define NNUE_L1_SIZE 32
-#define K_BUCKETS_V2 32
-#define NNUE_K_BUCKETS K_BUCKETS_V2
-#define NNUE_FEATURE_SIZE (768 * K_BUCKETS_V2)
+#define NNUE_K_BUCKETS 32
+#define NNUE_FEATURE_SIZE (768 * NNUE_K_BUCKETS)
 
 /* Precomputed 32-Bucket Spatial Factorizer Lookup Table */
 extern uint16_t halfkav2_factorizer_table[64][14][64];
@@ -37,9 +36,12 @@ typedef struct {
     bool computed[2];
 } nnue_accumulator_t;
 
-/* 64-Byte Aligned HalfKAv2_hm Quantized Network Weights Structure */
+typedef nnue_accumulator_t eval_accumulator_t;
+
+/* 64-Byte Aligned HalfKAv2_hm Quantized Network Weights Structure (12.60 MB Layout) */
 typedef struct {
-    alignas(64) int16_t ft_weights[K_BUCKETS_V2 * NNUE_FEATURE_SIZE];
+    /* 24,576 Features x 256 Accumulator Channels = 6,291,456 int16_t (12.58 MB) */
+    alignas(64) int16_t ft_weights[NNUE_FEATURE_SIZE * NNUE_ACCUMULATOR_SIZE];
     alignas(64) int16_t ft_biases[NNUE_ACCUMULATOR_SIZE];
 
     alignas(64) int8_t  l1_weights[512 * NNUE_L1_SIZE];
@@ -52,6 +54,7 @@ typedef struct {
 /* Global NNUE Network Weights Instance & Initialization Flag */
 extern alignas(64) HalfKAv2_NNUEWeights g_nnue_weights;
 extern bool g_nnue_initialized;
+#define g_eval_initialized g_nnue_initialized
 
 /* Diagnostic & Performance Verification Metrics Structure */
 typedef struct {
@@ -66,11 +69,20 @@ typedef struct {
     double elapsed_sec;
 } nnue_diag_stats_t;
 
+typedef nnue_diag_stats_t eval_diag_stats_t;
+
 /* Helper: Clipped Squared ReLU Activation Function: clamp(x, 0, 127)^2 */
 static inline int32_t sqr_clipped_relu(int16_t val) {
     if (val <= 0) return 0;
     if (val >= 127) return 127 * 127;
     return (int32_t)val * (int32_t)val;
+}
+
+/* Helper: Signed 32-bit to 16-bit Saturation Guard */
+static inline int16_t saturate_to_int16(int32_t val) {
+    if (val > 32767) return 32767;
+    if (val < -32768) return -32768;
+    return (int16_t)val;
 }
 
 /* Helper: Extract piece type (1..6 for friendly, 7..12 for enemy relative to perspective) and oriented square */

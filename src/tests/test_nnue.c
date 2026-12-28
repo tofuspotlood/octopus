@@ -53,10 +53,10 @@ static void test_nnue_memory_alignment(void) {
     ASSERT_TEST(NNUE_ACCUMULATOR_SIZE == 256,
                 "NNUE_ACCUMULATOR_SIZE dimension constant is 256");
 
-    ASSERT_TEST(K_BUCKETS_V2 == 32,
-                "K_BUCKETS_V2 dimension constant is 32 (HalfKAv2_hm factorizer)");
+    ASSERT_TEST(NNUE_K_BUCKETS == 32,
+                "NNUE_K_BUCKETS dimension constant is 32 (HalfKAv2_hm factorizer)");
 
-    ASSERT_TEST(NNUE_FEATURE_SIZE == (768 * K_BUCKETS_V2),
+    ASSERT_TEST(NNUE_FEATURE_SIZE == (768 * NNUE_K_BUCKETS),
                 "NNUE_FEATURE_SIZE matches 768 x 32 factorized feature inputs");
 }
 

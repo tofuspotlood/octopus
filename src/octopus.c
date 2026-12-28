@@ -1,19 +1,24 @@
 /* =========================================================================
- * src/octopus.c - Root Application Entry Point & CLI Monitoring Platform
+ * src/octopus.c - Layer 7: Interactive Console Gateway & CLI Execution Frame
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
+#include <time.h>
+
 #include "types.h"
+#include "state_info.h"
 #include "chess.h"
 #include "bitboards.h"
 #include "eval.h"
 #include "nnue.h"
-#include "literals.h"
+#include "search.h"
 #include "uci.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "literals.h"
 
 typedef enum {
     OCTOPUS_CLI_MODE_NONE = 0,
@@ -29,21 +34,15 @@ typedef enum {
 
 typedef struct {
     octopus_cli_mode_t mode;
-    const char* dataset_path;
     const char* weights_path;
+    const char* dataset_path;
     uint32_t perft_depth;
 } octopus_cli_options_t;
 
 static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
     octopus_cli_options_t opts;
-    opts.mode = OCTOPUS_CLI_MODE_UCI; /* Default to UCI gateway mode for bare invocations */
-    opts.dataset_path = NULL;
-    opts.weights_path = NULL;
-    opts.perft_depth = 1;
-
-    if (argc <= 1) {
-        return opts;
-    }
+    memset(&opts, 0, sizeof(opts));
+    opts.mode = OCTOPUS_CLI_MODE_UCI;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -138,6 +137,7 @@ static bool octopus_cmd_run_eval_diagnostics(void) {
     octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
 
     bool parity_ok = octopssp_nnue_verify_accumulator(&brd, &st);
+
     if (parity_ok) {
         literals_print_str(STR_EVAL_DIAG_ACCUMULATOR_PASS);
     } else {

@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/tests/test_eval.c - Layer 5b: Evaluation Function Wrapper Unit Tests  */
+/* src/tests/test_eval.c - Layer 5b: NNUE Evaluation Wrapper Unit Tests     */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11)                                                  */
 /* ========================================================================= */
@@ -15,7 +15,6 @@
 #include "state_info.h"
 #include "chess.h"
 #include "eval.h"
-#include "nnue.h"
 #include "strings.h"
 
 static int tests_run = 0;
@@ -135,9 +134,9 @@ static void test_eval_perspective_parity(void) {
 /* Main Test Runner                                                          */
 /* ------------------------------------------------------------------------- */
 int main(void) {
-    printf("=====================================================\n");
-    printf("  OctoPSSP Layer 5b: Evaluation Function Wrapper Tests\n");
-    printf("=====================================================\n");
+    printf("=================================================================\n");
+    printf(" OctoPSSP Layer 5b NNUE Evaluation Wrapper Unit Test Suite       \n");
+    printf("=================================================================\n");
 
     bool init_ok = octopssp_eval_init(NULL);
     ASSERT_TEST(init_ok == true, "octopssp_eval_init(NULL) initializes default baseline weights");
@@ -145,11 +144,11 @@ int main(void) {
     test_eval_differential_sensitivity();
     test_eval_perspective_parity();
 
-    printf("\n=====================================================\n");
-    printf("  Results: %d / %d tests passed (%s)\n",
+    printf("\n=================================================================\n");
+    printf(" Test Results: %d / %d tests passed (%s)\n",
            tests_passed, tests_run,
            (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
-    printf("=====================================================\n");
+    printf("=================================================================\n");
 
     return (tests_passed == tests_run) ? 0 : 1;
 }
