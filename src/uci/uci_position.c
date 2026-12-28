@@ -10,92 +10,103 @@
 #include "uci.h"
 #include "literals.h"
 #include "bitboards.h"
+#include "zobrist.h"
+#include "eval.h"
+#include "nnue.h"
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
-/* Static 792 Zobrist Pseudo-Random Key Arrays */
-static bool g_zobrist_initialized = false;
-static uint64_t zobrist_psq[7][2][64];
-static uint64_t zobrist_castling[16];
-static uint64_t zobrist_ep_file[8];
-
-static uint64_t splitmix64_next(uint64_t* state) {
-    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-}
-
-static void octopus_zobrist_init_keys(void) {
-    if (g_zobrist_initialized) return;
-    uint64_t rng = 0x1080d0008888ULL;
-
-    for (int pc = 1; pc <= 6; ++pc) {
-        for (int col = 0; col < 2; ++col) {
-            for (int sq = 0; sq < 64; ++sq) {
-                zobrist_psq[pc][col][sq] = splitmix64_next(&rng);
-            }
-        }
-    }
-
-    for (int cr = 0; cr < 16; ++cr) {
-        zobrist_castling[cr] = splitmix64_next(&rng);
-    }
-
-    for (int f = 0; f < 8; ++f) {
-        zobrist_ep_file[f] = splitmix64_next(&rng);
-    }
-
-    g_zobrist_initialized = true;
-}
-
 uint64_t octopus_zobrist_calculate(const board_t* brd, const state_info_t* st) {
-    if (!g_zobrist_initialized) {
-        octopus_zobrist_init_keys();
-    }
     if (!brd || !st) return 0ULL;
+
+    octopssp_zobrist_init();
 
     uint64_t hash = 0ULL;
 
-    for (square_t sq = 0; sq < 64; ++sq) {
-        bitboard_t mask = 1ULL << sq;
-        if (brd->all_pieces & mask) {
-            piece_type_t pc = PIECE_TYPE_NONE;
-            color_t col = COLOR_NONE;
-
-            if (brd->all_pieces_white & mask) {
-                col = COLOR_WHITE;
-                if (brd->pawns_white & mask) pc = PIECE_TYPE_PAWN;
-                else if (brd->knights_white & mask) pc = PIECE_TYPE_KNIGHT;
-                else if (brd->bishops_white & mask) pc = PIECE_TYPE_BISHOP;
-                else if (brd->rooks_white & mask) pc = PIECE_TYPE_ROOK;
-                else if (brd->queens_white & mask) pc = PIECE_TYPE_QUEEN;
-                else if (brd->king_white & mask) pc = PIECE_TYPE_KING;
-            } else {
-                col = COLOR_BLACK;
-                if (brd->pawns_black & mask) pc = PIECE_TYPE_PAWN;
-                else if (brd->knights_black & mask) pc = PIECE_TYPE_KNIGHT;
-                else if (brd->bishops_black & mask) pc = PIECE_TYPE_BISHOP;
-                else if (brd->rooks_black & mask) pc = PIECE_TYPE_ROOK;
-                else if (brd->queens_black & mask) pc = PIECE_TYPE_QUEEN;
-                else if (brd->king_black & mask) pc = PIECE_TYPE_KING;
-            }
-
-            if (pc >= 1 && pc <= 6 && col != COLOR_NONE) {
-                hash ^= zobrist_psq[pc][col][sq];
-            }
-        }
+    /* 1. White Piece-Square Keys */
+    bitboard_t wpawns = brd->pawns_white;
+    while (wpawns) {
+        uint32_t sq = octopssp_tzcnt_u64(wpawns);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_PAWN - 1][sq];
+        wpawns = octopssp_blsr_u64(wpawns);
+    }
+    bitboard_t wknights = brd->knights_white;
+    while (wknights) {
+        uint32_t sq = octopssp_tzcnt_u64(wknights);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_KNIGHT - 1][sq];
+        wknights = octopssp_blsr_u64(wknights);
+    }
+    bitboard_t wbishops = brd->bishops_white;
+    while (wbishops) {
+        uint32_t sq = octopssp_tzcnt_u64(wbishops);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_BISHOP - 1][sq];
+        wbishops = octopssp_blsr_u64(wbishops);
+    }
+    bitboard_t wrooks = brd->rooks_white;
+    while (wrooks) {
+        uint32_t sq = octopssp_tzcnt_u64(wrooks);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_ROOK - 1][sq];
+        wrooks = octopssp_blsr_u64(wrooks);
+    }
+    bitboard_t wqueens = brd->queens_white;
+    while (wqueens) {
+        uint32_t sq = octopssp_tzcnt_u64(wqueens);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_QUEEN - 1][sq];
+        wqueens = octopssp_blsr_u64(wqueens);
+    }
+    if (brd->king_white) {
+        uint32_t sq = octopssp_tzcnt_u64(brd->king_white);
+        hash ^= zobrist.psq[COLOR_WHITE][PIECE_TYPE_KING - 1][sq];
     }
 
+    /* 2. Black Piece-Square Keys */
+    bitboard_t bpawns = brd->pawns_black;
+    while (bpawns) {
+        uint32_t sq = octopssp_tzcnt_u64(bpawns);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_PAWN - 1][sq];
+        bpawns = octopssp_blsr_u64(bpawns);
+    }
+    bitboard_t bknights = brd->knights_black;
+    while (bknights) {
+        uint32_t sq = octopssp_tzcnt_u64(bknights);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_KNIGHT - 1][sq];
+        bknights = octopssp_blsr_u64(bknights);
+    }
+    bitboard_t bbishops = brd->bishops_black;
+    while (bbishops) {
+        uint32_t sq = octopssp_tzcnt_u64(bbishops);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_BISHOP - 1][sq];
+        bbishops = octopssp_blsr_u64(bbishops);
+    }
+    bitboard_t brooks = brd->rooks_black;
+    while (brooks) {
+        uint32_t sq = octopssp_tzcnt_u64(brooks);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_ROOK - 1][sq];
+        brooks = octopssp_blsr_u64(brooks);
+    }
+    bitboard_t bqueens = brd->queens_black;
+    while (bqueens) {
+        uint32_t sq = octopssp_tzcnt_u64(bqueens);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_QUEEN - 1][sq];
+        bqueens = octopssp_blsr_u64(bqueens);
+    }
+    if (brd->king_black) {
+        uint32_t sq = octopssp_tzcnt_u64(brd->king_black);
+        hash ^= zobrist.psq[COLOR_BLACK][PIECE_TYPE_KING - 1][sq];
+    }
+
+    /* 3. Castling Rights */
     if (st->castling_rights <= 15) {
-        hash ^= zobrist_castling[st->castling_rights];
+        hash ^= zobrist.castling[st->castling_rights];
     }
 
+    /* 4. En-Passant Target File */
     if (st->en_passant_sq < 64) {
         uint8_t ep_file = st->en_passant_sq % 8;
-        hash ^= zobrist_ep_file[ep_file];
+        hash ^= zobrist.ep_file[ep_file];
     }
 
     return hash;
@@ -104,9 +115,15 @@ uint64_t octopus_zobrist_calculate(const board_t* brd, const state_info_t* st) {
 bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st) {
     if (!fen_str || !brd || !st) return false;
 
-    octopus_board_clear(brd);
+    /* 1. Delegate board piece placement parsing & king presence verification to Layer 2 */
+    if (!octopus_chess_parse_fen(fen_str, brd)) {
+        return false;
+    }
+
+    /* 2. Initialize search stack state info frame */
     octopssp_state_init(st);
 
+    /* 3. Tokenize FEN metadata fields */
     char fen_copy[512];
     strncpy(fen_copy, fen_str, sizeof(fen_copy) - 1);
     fen_copy[sizeof(fen_copy) - 1] = '\0';
@@ -123,46 +140,10 @@ bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st) {
         return false;
     }
 
-    /* 1. Parse Board Piece Placement */
-    int rank = 7;
-    int file = 0;
-
-    for (size_t i = 0; placement_tok[i] != '\0'; ++i) {
-        char c = placement_tok[i];
-        if (c == '/') {
-            rank--;
-            file = 0;
-            if (rank < 0) break;
-        } else if (c >= '1' && c <= '8') {
-            file += (c - '0');
-        } else {
-            if (file >= 8 || rank < 0) continue;
-            square_t sq = (square_t)(rank * 8 + file);
-            color_t col = isupper((unsigned char)c) ? COLOR_WHITE : COLOR_BLACK;
-            char char_lower = (char)tolower((unsigned char)c);
-            piece_type_t pc = PIECE_TYPE_NONE;
-
-            switch (char_lower) {
-                case 'p': pc = PIECE_TYPE_PAWN; break;
-                case 'n': pc = PIECE_TYPE_KNIGHT; break;
-                case 'b': pc = PIECE_TYPE_BISHOP; break;
-                case 'r': pc = PIECE_TYPE_ROOK; break;
-                case 'q': pc = PIECE_TYPE_QUEEN; break;
-                case 'k': pc = PIECE_TYPE_KING; break;
-                default: break;
-            }
-
-            if (pc != PIECE_TYPE_NONE) {
-                octopus_board_set_piece(brd, sq, pc, col);
-            }
-            file++;
-        }
-    }
-
-    /* 2. Parse Active Side to Move */
+    /* 4. Parse Active Side to Move */
     color_t active_color = (active_tok[0] == 'b' || active_tok[0] == 'B') ? COLOR_BLACK : COLOR_WHITE;
 
-    /* 3. Parse Castling Rights */
+    /* 5. Parse Castling Rights */
     uint8_t castling = 0;
     if (castling_tok && strcmp(castling_tok, "-") != 0) {
         if (strchr(castling_tok, 'K')) castling |= CASTLE_WK_MASK;
@@ -172,7 +153,7 @@ bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st) {
     }
     st->castling_rights = castling;
 
-    /* 4. Parse En-Passant Target Square */
+    /* 6. Parse En-Passant Target Square */
     if (ep_tok && strcmp(ep_tok, "-") != 0 && strlen(ep_tok) >= 2) {
         int ep_f = ep_tok[0] - 'a';
         int ep_r = ep_tok[1] - '1';
@@ -185,7 +166,7 @@ bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st) {
         st->en_passant_sq = SQ_NONE;
     }
 
-    /* 5. Parse Halfmove Clock & Fullmove Number */
+    /* 7. Parse Halfmove Clock & Fullmove Number */
     uint16_t hm = halfmove_tok ? (uint16_t)atoi(halfmove_tok) : 0;
     uint16_t fm = fullmove_tok ? (uint16_t)atoi(fullmove_tok) : 1;
     if (fm < 1) fm = 1;
@@ -193,7 +174,7 @@ bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st) {
     st->halfmove_clock = hm;
     st->game_ply = (uint16_t)((fm - 1) * 2 + (active_color == COLOR_BLACK ? 1 : 0));
 
-    /* 6. Recalculate 792-Key Zobrist Signature & Verify Board Invariants */
+    /* 8. Recalculate 792-Key Zobrist Signature & Verify Board Invariants */
     uint64_t zob = octopus_zobrist_calculate(brd, st);
     brd->zobrist = zob;
     st->zobrist = zob;
@@ -390,4 +371,166 @@ void octopus_uci_cmd_position(const char* args_str) {
             move_tok = strtok_r(NULL, " \t\r\n", &token_context);
         }
     }
+}
+
+
+bool octopus_load_dataset_fen(const char* dataset_path, uint64_t max_positions, nnue_diag_stats_t* out_stats) {
+    if (dataset_path == NULL || out_stats == NULL) {
+        return false;
+    }
+
+    FILE* file_ptr = fopen(dataset_path, "r");
+    if (file_ptr == NULL) {
+        return false;
+    }
+
+    memset(out_stats, 0, sizeof(*out_stats));
+    out_stats->min_score = 32767;
+    out_stats->max_score = -32768;
+
+    char line_buffer[256];
+    uint64_t count = 0;
+    clock_t start_ticks = clock();
+
+    board_t brd;
+    state_info_t st;
+
+    while (fgets(line_buffer, sizeof(line_buffer), file_ptr) != NULL) {
+        if (max_positions > 0 && count >= max_positions) {
+            break;
+        }
+
+        if (line_buffer[0] == '\0' || line_buffer[0] == '#' || line_buffer[0] == '\n' || line_buffer[0] == '\r') {
+            continue;
+        }
+
+        if (!octopus_chess_parse_fen(line_buffer, &brd)) {
+            continue;
+        }
+
+        octopssp_state_init(&st);
+
+        int16_t score = octopssp_eval_position(&brd, &st);
+        bool parity_pass = octopssp_nnue_verify_accumulator(&brd, &st);
+
+        count++;
+        out_stats->positions_evaluated++;
+        if (parity_pass) {
+            out_stats->parity_verifications_passed++;
+        } else {
+            out_stats->parity_verifications_failed++;
+        }
+
+        if (score < out_stats->min_score) out_stats->min_score = score;
+        if (score > out_stats->max_score) out_stats->max_score = score;
+        out_stats->total_score_sum += score;
+    }
+
+    fclose(file_ptr);
+
+    if (count == 0) {
+        return false;
+    }
+
+    clock_t end_ticks = clock();
+    double elapsed_sec = (double)(end_ticks - start_ticks) / CLOCKS_PER_SEC;
+    out_stats->elapsed_sec = (elapsed_sec < 0.000001) ? 0.000001 : elapsed_sec;
+
+    return (out_stats->parity_verifications_failed == 0);
+}
+
+bool octopus_load_binpack(const char* binpack_path, uint64_t max_positions, nnue_diag_stats_t* out_stats) {
+    if (binpack_path == NULL || out_stats == NULL) {
+        return false;
+    }
+
+    FILE* file_ptr = fopen(binpack_path, "rb");
+    if (file_ptr == NULL) {
+        return false;
+    }
+
+    memset(out_stats, 0, sizeof(*out_stats));
+    out_stats->min_score = 32767;
+    out_stats->max_score = -32768;
+
+    uint64_t count = 0;
+    clock_t start_ticks = clock();
+
+    board_t brd;
+    state_info_t st;
+    uint8_t chunk[32];
+
+    while (fread(chunk, 1, 32, file_ptr) == 32) {
+        if (max_positions > 0 && count >= max_positions) {
+            break;
+        }
+
+        uint8_t w_king = chunk[0];
+        uint8_t b_king = chunk[1];
+        uint8_t stm = chunk[2];
+
+        if (w_king >= 64 || b_king >= 64) {
+            continue;
+        }
+
+        octopus_board_clear(&brd);
+        octopssp_state_init(&st);
+
+        octopus_board_set_piece(&brd, (square_t)w_king, PIECE_TYPE_KING, COLOR_WHITE);
+        octopus_board_set_piece(&brd, (square_t)b_king, PIECE_TYPE_KING, COLOR_BLACK);
+
+        for (int b_idx = 8; b_idx < 24; ++b_idx) {
+            uint8_t byte_val = chunk[b_idx];
+            if (byte_val == 0xFF) continue;
+
+            square_t sq = (square_t)((b_idx - 8) * 4 + (byte_val % 4));
+            uint8_t pc = (byte_val >> 4) % 12;
+
+            if (sq < 64 && sq != (square_t)w_king && sq != (square_t)b_king) {
+                color_t col = (pc < 6) ? COLOR_WHITE : COLOR_BLACK;
+                uint8_t raw_type = pc % 6;
+                piece_type_t pt = PIECE_TYPE_NONE;
+                switch (raw_type) {
+                    case 0: pt = PIECE_TYPE_PAWN; break;
+                    case 1: pt = PIECE_TYPE_KNIGHT; break;
+                    case 2: pt = PIECE_TYPE_BISHOP; break;
+                    case 3: pt = PIECE_TYPE_ROOK; break;
+                    case 4: pt = PIECE_TYPE_QUEEN; break;
+                    case 5: pt = PIECE_TYPE_KING; break;
+                    default: break;
+                }
+                if (pt != PIECE_TYPE_NONE && pt != PIECE_TYPE_KING) {
+                    octopus_board_set_piece(&brd, sq, pt, col);
+                }
+            }
+        }
+
+        color_t side_to_move = (stm == 0) ? COLOR_WHITE : COLOR_BLACK;
+        int16_t score = octopssp_eval_position_side(&brd, &st, side_to_move);
+        bool parity_pass = octopssp_nnue_verify_accumulator(&brd, &st);
+
+        count++;
+        out_stats->positions_evaluated++;
+        if (parity_pass) {
+            out_stats->parity_verifications_passed++;
+        } else {
+            out_stats->parity_verifications_failed++;
+        }
+
+        if (score < out_stats->min_score) out_stats->min_score = score;
+        if (score > out_stats->max_score) out_stats->max_score = score;
+        out_stats->total_score_sum += score;
+    }
+
+    fclose(file_ptr);
+
+    if (count == 0) {
+        return false;
+    }
+
+    clock_t end_ticks = clock();
+    double elapsed_sec = (double)(end_ticks - start_ticks) / CLOCKS_PER_SEC;
+    out_stats->elapsed_sec = (elapsed_sec < 0.000001) ? 0.000001 : elapsed_sec;
+
+    return (out_stats->parity_verifications_failed == 0);
 }

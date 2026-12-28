@@ -1,7 +1,7 @@
 # L1_DATATYPES.md — Layer 1 Architecture Specification & Interface Contract
 
-> **Target Layer:** Layer 1 (Datatypes, Core State Stack, Macro DSL & Board Substrate Initialization Helpers)  
-> **Source Files:** `src/include/types.h`, `src/octopssp/include/state_info.h`, `src/octopssp/macro_utils.h`, `src/include/chess.h`  
+> **Target Layer:** Layer 1 (Datatypes, Core State Stack & Macro DSL)  
+> **Source Files:** `src/include/types.h`, `src/octopssp/include/state_info.h`, `src/octopssp/macro_utils.h`  
 > **Target Architecture:** AMD Zen 5 (`-march=znver5` / `-march=znver4`)  
 > **Language Standard:** Plain C11 (`-std=c11`)  
 > **Policy Enforcement:** Strict Immutability & Contract-Driven Boundary Enforcement
@@ -14,7 +14,7 @@ Layer 1 sits at the absolute foundation of the **Octopus Ecosystem / OctoPSSP Se
 
 $$\text{Layer 7 (UCI)} \longrightarrow \text{Layer 6 (Search)} \longrightarrow \text{Layer 5 (Eval)} \longrightarrow \text{Layer 4 (Moves)} \longrightarrow \text{Layer 3 (TT)} \longrightarrow \text{Layer 2 (Bitboards)} \longrightarrow \mathbf{\text{Layer 1 (Datatypes)}}$$
 
-Layer 1 establishes the fundamental C11 type definitions, scalar enumerations, board state memory representations (`board_t`), thread-local search stack frames (`state_info_t`), deferred NNUE mutation logs (`dirty_log_t`), token-concatenation preprocessor macro DSL (`macro_utils.h`), and low-level state initialization routines (`chess.h`).
+Layer 1 establishes the fundamental C11 type definitions, scalar enumerations, board state memory representations (`board_t`), thread-local search stack frames (`state_info_t`), deferred NNUE mutation logs (`dirty_log_t`), and token-concatenation preprocessor macro DSL (`macro_utils.h`).
 
 All higher layers (Layers 2 through 7) depend upon Layer 1 types. Layer 1 itself has **zero external dependencies** outside of C11 standard library headers (`stdint.h`, `stdbool.h`, `stddef.h`).
 
@@ -282,37 +282,7 @@ struct state_info {
 
 ---
 
-## 6. Layer 1 C11 Board Helper API (`chess.h`)
-
-`chess.h` provides baseline board manipulation and state verification functions used primarily by setup routines, FEN parsers, unit test suites, and state sanity checks.
-
-```c
-/* Resets board_t struct to a completely empty state */
-void octopus_board_clear(board_t* brd);
-
-/* Places or removes a piece on a square, updating piece bitboards,
- * occupancies, rotated line slices, attacks, and pins in lockstep */
-void octopus_board_set_piece(board_t* brd, square_t sq, piece_type_t piece, color_t color);
-
-/* Recalculates per-piece-type and aggregated attack bitboards for a side */
-void octopus_board_update_attacks(board_t* brd, color_t side);
-
-/* Recalculates pinned pieces and king-to-pinner ray masks for a side */
-void octopus_board_update_pins(board_t* brd, color_t side);
-
-/* Performs exhaustive structural consistency validation across all bitboards,
- * occupancies, attacks, pins, and king counts.
- * Returns true if board_t is 100% internally consistent, false otherwise. */
-bool octopus_board_check(const board_t* brd);
-```
-
-### 6.1 `octopus_board_check` State Audit Gate
-
-Under `-DVERIFY_STATE` builds, `octopus_board_check` validates every structural invariant defined in Section 3.1. Higher layers can assert `octopus_board_check(brd) == true` to verify that state modification routines maintain dual-perspective consistency.
-
----
-
-## 7. Caller Pre-Conditions & Contract Responsibilities
+## 6. Caller Pre-Conditions & Contract Responsibilities
 
 Any higher layer (Layers 2 through 7) invoking Layer 1 macros or populating Layer 1 datatypes MUST satisfy the following requirements:
 
@@ -323,8 +293,8 @@ Any higher layer (Layers 2 through 7) invoking Layer 1 macros or populating Laye
 
 ---
 
-## 8. Immutability & Architectural Reassessment Policy
+## 7. Immutability & Architectural Reassessment Policy
 
 As codified in `AGENTS.md`:
-* Layer 1 source and header files (`types.h`, `state_info.h`, `macro_utils.h`, `chess.h`, `chess.c`) are **FROZEN**.
+* Layer 1 source and header files (`types.h`, `state_info.h`, `macro_utils.h`) are **FROZEN**.
 * Any proposal to modify Layer 1 datatypes, struct alignments, or macro definitions MUST pass through a formal **Architectural Reassessment Proposal** and be audited against bare-metal C11 alignment (`alignas(64)`), L1i cache locality, and zero-branching macro invariants before approval.

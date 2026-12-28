@@ -20,6 +20,12 @@
 
 #define ZOBRIST_TOTAL_KEYS 792
 
+/* 4-Bit Castling Rights Bitmask Constants */
+#define CASTLE_WK_MASK 1U
+#define CASTLE_WQ_MASK 2U
+#define CASTLE_BK_MASK 4U
+#define CASTLE_BQ_MASK 8U
+
 typedef struct {
     uint64_t psq[2][6][64]; /* Piece-Square keys: [color][piece_type][square] (768 keys) */
     uint64_t castling[16];   /* Castling rights keys: 4-bit bitmask (16 keys) */

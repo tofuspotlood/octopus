@@ -14,10 +14,12 @@
 #include "state_info.h"
 #include "chess.h"
 #include "bitboards.h"
+#include "zobrist.h"
 #include "eval.h"
 #include "nnue.h"
 #include "search.h"
 #include "uci.h"
+#include "uci_position.h"
 #include "literals.h"
 
 typedef enum {
@@ -158,6 +160,7 @@ static bool octopus_cmd_run_eval_diagnostics(void) {
 
 int main(int argc, char* argv[]) {
     octopssp_init_bitboards();
+    octopssp_zobrist_init();
 
     octopus_cli_options_t opts = octopus_cli_parse_args(argc, argv);
 
@@ -187,7 +190,7 @@ int main(int argc, char* argv[]) {
         case OCTOPUS_CLI_MODE_LOAD_DATASET: {
             literals_print_str_fmt(STR_EVAL_DATASET_START, opts.dataset_path);
             nnue_diag_stats_t stats;
-            bool load_ok = octopssp_nnue_load_dataset_fen(opts.dataset_path, 0, &stats);
+            bool load_ok = octopus_load_dataset_fen(opts.dataset_path, 0, &stats);
             if (load_ok) {
                 double pos_per_sec = (stats.elapsed_sec > 0) ? ((double)stats.positions_evaluated / stats.elapsed_sec) : 0.0;
                 const char* parity_status_str = (stats.parity_verifications_failed == 0) ? "PASS" : "FAIL";
@@ -210,7 +213,7 @@ int main(int argc, char* argv[]) {
         case OCTOPUS_CLI_MODE_LOAD_BINPACK: {
             literals_print_str_fmt(STR_EVAL_DATASET_START, opts.dataset_path);
             nnue_diag_stats_t stats;
-            bool load_ok = octopssp_nnue_load_binpack(opts.dataset_path, 0, &stats);
+            bool load_ok = octopus_load_binpack(opts.dataset_path, 0, &stats);
             if (load_ok) {
                 double pos_per_sec = (stats.elapsed_sec > 0) ? ((double)stats.positions_evaluated / stats.elapsed_sec) : 0.0;
                 const char* parity_status_str = (stats.parity_verifications_failed == 0) ? "PASS" : "FAIL";

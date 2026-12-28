@@ -86,7 +86,6 @@ static inline int16_t saturate_to_int16(int32_t val) {
 }
 
 /* Helper: Extract piece type (1..6 for friendly, 7..12 for enemy relative to perspective) and oriented square */
-uint8_t get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);
 
 /* Layer 5a NNUE Engine Initialization Protocol */
 bool octopssp_nnue_init(const char* weights_file);
@@ -99,11 +98,5 @@ bool octopssp_nnue_update_accumulator(const state_info_t* st, nnue_accumulator_t
 
 /* Compares incremental accumulator update parity against fresh recomputation */
 bool octopssp_nnue_verify_accumulator(const board_t* brd, const state_info_t* st);
-
-/* Processes FEN text dataset file and populates evaluation diagnostics */
-bool octopssp_nnue_load_dataset_fen(const char* dataset_path, uint64_t max_positions, nnue_diag_stats_t* out_stats);
-
-/* Processes binary binpack dataset file and populates evaluation diagnostics */
-bool octopssp_nnue_load_binpack(const char* binpack_path, uint64_t max_positions, nnue_diag_stats_t* out_stats);
 
 #endif /* OCTOPSP_NNUE_H */

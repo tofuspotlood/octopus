@@ -44,4 +44,12 @@ void octopus_board_update_pins(board_t* brd, color_t side);
  * Returns true if board_t is 100% internally consistent, false otherwise. */
 bool octopus_board_check(const board_t* brd);
 
+/* Parses a pure piece-placement FEN string into board_t.
+ * Resets the board, populates piece bitboards and occupancies, and verifies king presence.
+ * Returns true if both white and black kings are present, false otherwise. */
+bool octopus_chess_parse_fen(const char* fen_str, board_t* brd);
+
+/* Extracts piece type (1..6 for friendly, 7..12 for enemy relative to perspective) and oriented square (flipped for black perspective) */
+uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);
+
 #endif /* OCTOPSSP_CHESS_H */

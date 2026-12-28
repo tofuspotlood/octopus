@@ -13,15 +13,11 @@
 #include "types.h"
 #include "chess.h"
 #include "state_info.h"
+#include "nnue.h"
+#include "zobrist.h"
 
 /* Standard Chess Startpos FEN String Literal */
 #define OCTOPUS_STARTPOS_FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-
-/* Castling Rights Bitfield Masks */
-#define CASTLE_WK_MASK 1U
-#define CASTLE_WQ_MASK 2U
-#define CASTLE_BK_MASK 4U
-#define CASTLE_BQ_MASK 8U
 
 /* Parses standard FEN string into board_t and state_info_t substrates */
 bool octopus_fen_parse(const char* fen_str, board_t* brd, state_info_t* st);
@@ -34,5 +30,11 @@ uint64_t octopus_zobrist_calculate(const board_t* brd, const state_info_t* st);
 
 /* Processes UCI 'position' command token stream (const-safe) */
 void octopus_uci_cmd_position(const char* args_str);
+
+/* Processes FEN text dataset file and populates evaluation diagnostics */
+bool octopus_load_dataset_fen(const char* dataset_path, uint64_t max_positions, nnue_diag_stats_t* out_stats);
+
+/* Processes binary binpack dataset file and populates evaluation diagnostics */
+bool octopus_load_binpack(const char* binpack_path, uint64_t max_positions, nnue_diag_stats_t* out_stats);
 
 #endif /* OCTOPUS_UCI_POSITION_H */

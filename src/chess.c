@@ -7,6 +7,7 @@
 #include "chess.h"
 #include "bitboards.h"
 #include <stdio.h>
+#include <ctype.h>
 
 #define FILE_A_MASK 0x0101010101010101ULL
 #define FILE_H_MASK 0x8080808080808080ULL
@@ -404,4 +405,76 @@ bool octopus_board_check(const board_t* brd) {
     }
 
     return true;
+}
+
+bool octopus_chess_parse_fen(const char* fen_str, board_t* brd) {
+    if (!fen_str || !brd) return false;
+
+    octopus_board_clear(brd);
+
+    const char* p = fen_str;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p == '\0' || *p == '#') return false;
+
+    int rank = 7;
+    int file = 0;
+
+    while (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+        char c = *p++;
+        if (c == '/') {
+            rank--;
+            file = 0;
+            if (rank < 0) break;
+        } else if (c >= '1' && c <= '8') {
+            file += (c - '0');
+        } else {
+            if (file >= 8 || rank < 0) continue;
+            square_t sq = (square_t)(rank * 8 + file);
+            color_t col = (c >= 'A' && c <= 'Z') ? COLOR_WHITE : COLOR_BLACK;
+            char char_lower = (char)tolower((unsigned char)c);
+            piece_type_t pc = PIECE_TYPE_NONE;
+
+            switch (char_lower) {
+                case 'p': pc = PIECE_TYPE_PAWN; break;
+                case 'n': pc = PIECE_TYPE_KNIGHT; break;
+                case 'b': pc = PIECE_TYPE_BISHOP; break;
+                case 'r': pc = PIECE_TYPE_ROOK; break;
+                case 'q': pc = PIECE_TYPE_QUEEN; break;
+                case 'k': pc = PIECE_TYPE_KING; break;
+                default: break;
+            }
+
+            if (pc != PIECE_TYPE_NONE) {
+                octopus_board_set_piece(brd, sq, pc, col);
+            }
+            file++;
+        }
+    }
+
+    return (brd->king_white != 0ULL && brd->king_black != 0ULL);
+}
+
+uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq) {
+    if (!brd || sq >= 64 || !out_sq) return 0;
+
+    bitboard_t mask = 1ULL << sq;
+    bool is_white = (brd->all_pieces_white & mask) != 0ULL;
+
+    piece_type_t pt = PIECE_TYPE_NONE;
+    if ((brd->pawns_white | brd->pawns_black) & mask)          pt = PIECE_TYPE_PAWN;
+    else if ((brd->knights_white | brd->knights_black) & mask) pt = PIECE_TYPE_KNIGHT;
+    else if ((brd->bishops_white | brd->bishops_black) & mask) pt = PIECE_TYPE_BISHOP;
+    else if ((brd->rooks_white | brd->rooks_black) & mask)     pt = PIECE_TYPE_ROOK;
+    else if ((brd->queens_white | brd->queens_black) & mask)    pt = PIECE_TYPE_QUEEN;
+    else if ((brd->king_white | brd->king_black) & mask)      pt = PIECE_TYPE_KING;
+
+    if (pt == PIECE_TYPE_NONE) return 0;
+
+    if (perspective == COLOR_WHITE) {
+        *out_sq = sq;
+        return is_white ? (uint8_t)pt : (uint8_t)(pt + 6);
+    } else {
+        *out_sq = (square_t)(sq ^ 56);
+        return (!is_white) ? (uint8_t)pt : (uint8_t)(pt + 6);
+    }
 }

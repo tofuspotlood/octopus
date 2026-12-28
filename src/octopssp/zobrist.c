@@ -7,6 +7,11 @@
 zobrist_keys_t zobrist;
 
 void octopssp_zobrist_init(void) {
+    static bool g_zobrist_initialized = false;
+    if (g_zobrist_initialized) {
+        return;
+    }
+
     mt19937_64_t rng;
     mt19937_64_seed(&rng, ZOBRIST_OPTIMAL_SEED); /* Fixed seed for cross-platform reproducibility */
 
@@ -35,4 +40,6 @@ void octopssp_zobrist_init(void) {
             flat_keys[k++] = candidate;
         }
     }
+
+    g_zobrist_initialized = true;
 }
