@@ -53,11 +53,11 @@ void octopus_uci_cmd_position(const char* args_str) {
     }
 
     if (strstr(position_head, "startpos")) {
-        octopus_board_set_fen(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
+        octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
     } else if (strstr(position_head, "fen")) {
         char* fen_pos = strstr(position_head, "fen");
         if (fen_pos) {
-            octopus_board_set_fen(fen_pos + 4, &state->current_board, &state->current_state);
+            octopus_set_board_fen(fen_pos + 4, &state->current_board, &state->current_state);
         }
     } else {
         octopus_uci_print_unknown_param(trimmed);
@@ -160,7 +160,7 @@ bool octopus_load_dataset_fen(const char* dataset_path, uint64_t max_positions, 
             continue;
         }
 
-        if (!octopus_board_set_fen(line_buffer, &brd, &st)) {
+        if (!octopus_set_board_fen(line_buffer, &brd, &st)) {
             continue;
         }
 

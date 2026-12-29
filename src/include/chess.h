@@ -43,10 +43,10 @@ bool octopus_board_check(const board_t* brd);
 /* Parses a complete FEN string into board_t and state_info_t, initializing piece occupancies,
  * active side to move, castling rights, en-passant square, halfmove clock, game ply, and Zobrist key.
  * Returns true if the board position is structurally valid and both kings are present. */
-bool octopus_board_set_fen(const char* fen_str, board_t* brd, state_info_t* st);
+bool octopus_set_board_fen(const char* fen_str, board_t* brd, state_info_t* st);
 
 /* Exports internal board_t and state_info_t state back into a standard FEN string buffer. */
-void octopus_board_get_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len);
+void octopus_get_board_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len);
 
 /* Extracts piece type and oriented square relative to perspective */
 uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);

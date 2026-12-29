@@ -460,7 +460,7 @@ static bool parse_piece_placement(const char* fen_str, board_t* brd) {
     return (brd->king_white != 0ULL && brd->king_black != 0ULL);
 }
 
-bool octopus_board_set_fen(const char* fen_str, board_t* brd, state_info_t* st) {
+bool octopus_set_board_fen(const char* fen_str, board_t* brd, state_info_t* st) {
     if (!fen_str || !brd || !st) return false;
 
     /* 1. Delegate piece placement parsing & king presence verification to internal static helper */
@@ -530,7 +530,7 @@ bool octopus_board_set_fen(const char* fen_str, board_t* brd, state_info_t* st) 
     return octopus_board_check(brd);
 }
 
-void octopus_board_get_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len) {
+void octopus_get_board_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len) {
     if (!brd || !st || !out_buf || buf_len == 0) return;
 
     static const char piece_chars[7][2] = {
