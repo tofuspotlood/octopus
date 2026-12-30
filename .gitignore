@@ -1,4 +1,5 @@
 .aider*
+*.bak
 bin/*
 build/*
 data/*
