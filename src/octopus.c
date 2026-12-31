@@ -20,6 +20,7 @@
 #include "search.h"
 #include "uci.h"
 #include "uci_position.h"
+#include "uci_nnuefile.h"
 #include "literals.h"
 
 typedef enum {
@@ -55,7 +56,7 @@ static octopus_cli_options_t octopus_cli_parse_args(int argc, char* argv[]) {
             return opts;
         } else if (strcmp(argv[i], "--eval-diag") == 0) {
             opts.mode = OCTOPUS_CLI_MODE_EVAL_DIAG;
-        } else if (strcmp(argv[i], "--eval-weights") == 0) {
+        } else if (strcmp(argv[i], "--nnue-file") == 0 || strcmp(argv[i], "--eval-weights") == 0 || strcmp(argv[i], "--weight-set") == 0) {
             if (i + 1 < argc) {
                 opts.weights_path = argv[++i];
             } else {
@@ -164,14 +165,8 @@ int main(int argc, char* argv[]) {
 
     octopus_cli_options_t opts = octopus_cli_parse_args(argc, argv);
 
-    bool init_ok = octopssp_eval_init(opts.weights_path);
-    if (opts.weights_path != NULL) {
-        if (init_ok) {
-            literals_print_str_fmt(STR_EVAL_WEIGHTS_LOADED, opts.weights_path);
-        } else {
-            literals_print_str_fmt(STR_EVAL_WEIGHTS_FAIL, opts.weights_path);
-        }
-    }
+    /* Initialize NNUE subsystem and perform startup weight loading/verification */
+    octopus_nnuefile_init_startup(opts.weights_path);
 
     switch (opts.mode) {
         case OCTOPUS_CLI_MODE_HELP:

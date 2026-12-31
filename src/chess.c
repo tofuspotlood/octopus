@@ -626,11 +626,22 @@ uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color
 
     if (pt == PIECE_TYPE_NONE) return 0;
 
+    square_t king_sq = (perspective == COLOR_WHITE)
+        ? (square_t)octopssp_tzcnt_u64(brd->king_white ? brd->king_white : 1ULL)
+        : (square_t)octopssp_tzcnt_u64(brd->king_black ? brd->king_black : 1ULL);
+
+    if (king_sq > SQ_H8) {
+        king_sq = (perspective == COLOR_WHITE) ? SQ_E1 : SQ_E8;
+    }
+
+    bool h = (king_sq % 8) < 4;
+
     if (perspective == COLOR_WHITE) {
-        *out_sq = sq;
+        *out_sq = h ? (square_t)(sq ^ 7) : sq;
         return is_white ? (uint8_t)pt : (uint8_t)(pt + 6);
     } else {
-        *out_sq = (square_t)(sq ^ 56);
+        square_t flipped = (square_t)(sq ^ 56);
+        *out_sq = h ? (square_t)(flipped ^ 7) : flipped;
         return (!is_white) ? (uint8_t)pt : (uint8_t)(pt + 6);
     }
 }

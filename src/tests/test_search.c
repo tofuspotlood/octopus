@@ -217,7 +217,7 @@ int main(void) {
 #if defined(DEBUG)
     printf("[Init] Initializing Layer 5 NNUE Evaluation Pipeline...\n");
 #endif
-    octopssp_eval_init(NULL);
+    octopssp_eval_init();
 
 #if defined(DEBUG)
     printf("[Init] All engine layer initializations completed successfully.\n\n");

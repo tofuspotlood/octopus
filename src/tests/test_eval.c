@@ -138,8 +138,8 @@ int main(void) {
     printf(" OctoPSSP Layer 5b NNUE Evaluation Wrapper Unit Test Suite       \n");
     printf("=================================================================\n");
 
-    bool init_ok = octopssp_eval_init(NULL);
-    ASSERT_TEST(init_ok == true, "octopssp_eval_init(NULL) initializes default baseline weights");
+    bool init_ok = octopssp_eval_init();
+    ASSERT_TEST(init_ok == true, "octopssp_eval_init() initializes default baseline weights");
 
     test_eval_differential_sensitivity();
     test_eval_perspective_parity();

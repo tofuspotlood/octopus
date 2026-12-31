@@ -108,8 +108,8 @@ int main(void) {
     printf("  OctoPSSP Layer 5a: HalfKAv2_hm NNUE Substrate Tests\n");
     printf("=====================================================\n");
 
-    bool init_ok = octopssp_nnue_init(NULL);
-    ASSERT_TEST(init_ok == true, "octopssp_nnue_init(NULL) initializes default baseline weights");
+    bool init_ok = octopssp_nnue_init();
+    ASSERT_TEST(init_ok == true, "octopssp_nnue_init() initializes default baseline weights");
 
     test_nnue_memory_alignment();
     test_nnue_factorizer_macro_bounds();

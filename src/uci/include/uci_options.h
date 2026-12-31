@@ -18,7 +18,7 @@ typedef struct {
     uint32_t book_depth;
     bool uci_chess960;
     char syzygy_path[256];
-    char eval_file_path[256];
+    char nnue_file_path[256];
 } uci_options_t;
 
 /* Global engine option accessor */

@@ -1,8 +1,8 @@
-/* =========================================================================
- * src/octopssp/nnue.c - Layer 5a: HALFKAv2_HM NNUE SUBSTRATE
- * Project: Octopus Ecosystem / OctoPSSP Search Kernel
- * Standard: C11 (-std=c11)
- * ========================================================================= */
+/* ========================================================================= */
+/* src/octopssp/nnue.c - Layer 5a: HALFKAv2_HM NNUE SUBSTRATE               */
+/* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
+/* Standard: C11 (-std=c11)                                                  */
+/* ========================================================================= */
 
 #include "nnue.h"
 #include "eval.h"
@@ -23,8 +23,17 @@ bool g_nnue_initialized = false;
 alignas(64) uint16_t halfkav2_factorizer_table[64][14][64] = {{{0}}};
 alignas(64) HalfKAv2_NNUEWeights g_nnue_weights;
 
-
-
+/* Canonical HalfKAv2_hm 32-Bucket Spatial Factorizer Reference Matrix */
+static const int8_t KING_BUCKETS[64] = {
+  -1, -1, -1, -1, 31, 30, 29, 28,
+  -1, -1, -1, -1, 27, 26, 25, 24,
+  -1, -1, -1, -1, 23, 22, 21, 20,
+  -1, -1, -1, -1, 19, 18, 17, 16,
+  -1, -1, -1, -1, 15, 14, 13, 12,
+  -1, -1, -1, -1, 11, 10, 9, 8,
+  -1, -1, -1, -1, 7, 6, 5, 4,
+  -1, -1, -1, -1, 3, 2, 1, 0
+};
 
 static void octopssp_nnue_init_factorizer_table(void) {
     static bool table_initialized = false;
@@ -32,11 +41,11 @@ static void octopssp_nnue_init_factorizer_table(void) {
         return;
     }
     for (int k = 0; k < 64; ++k) {
-        uint32_t bucket = (uint32_t)(k / 2); /* 32 spatial king buckets */
+        int8_t bucket = KING_BUCKETS[k];
         for (int pc = 0; pc < 14; ++pc) {
             for (int sq = 0; sq < 64; ++sq) {
-                if (pc >= 1 && pc <= 12) {
-                    halfkav2_factorizer_table[k][pc][sq] = (uint16_t)(bucket * 768 + (pc - 1) * 64 + sq);
+                if (bucket >= 0 && pc >= 1 && pc <= 12) {
+                    halfkav2_factorizer_table[k][pc][sq] = (uint16_t)((uint32_t)bucket * 768 + (uint32_t)(pc - 1) * 64 + (uint32_t)sq);
                 } else {
                     halfkav2_factorizer_table[k][pc][sq] = 0;
                 }
@@ -95,54 +104,26 @@ static void octopssp_nnue_init_default_baseline(HalfKAv2_NNUEWeights* weights) {
     weights->l2_bias = 0;
 }
 
-bool octopssp_nnue_init(const char* weights_file) {
-    bool loaded_successfully = false;
-
+bool octopssp_nnue_init(void) {
     /* Always populate spatial factorizer lookup table regardless of weight source */
     octopssp_nnue_init_factorizer_table();
 
-    if (weights_file != NULL && strlen(weights_file) > 0) {
-        FILE* file_ptr = fopen(weights_file, "rb");
-        if (file_ptr != NULL) {
-            fseek(file_ptr, 0, SEEK_END);
-            long file_size = ftell(file_ptr);
-            fseek(file_ptr, 0, SEEK_SET);
-
-            if (file_size == (long)sizeof(HalfKAv2_NNUEWeights)) {
-                size_t read_bytes = fread(&g_nnue_weights, 1, sizeof(g_nnue_weights), file_ptr);
-                if (read_bytes == sizeof(g_nnue_weights)) {
-                    loaded_successfully = true;
-                }
-            } else {
-                fprintf(stderr, "[ERROR] Weight binary size mismatch: '%s' is %ld bytes, expected %1u bytes.\n",
-                        weights_file, file_size, (unsigned int)sizeof(HalfKAv2_NNUEWeights));
-            }
-            fclose(file_ptr);
-        }
-    } else {
-        /* No file path specified: use default baseline without signaling failure */
-        octopssp_nnue_init_default_baseline(&g_nnue_weights);
-        g_nnue_initialized = true;
-        return true;
-    }
-
-    if (!loaded_successfully) {
-        octopssp_nnue_init_default_baseline(&g_nnue_weights);
-        g_nnue_initialized = true;
-        return false;
-    }
-
+    /* Populate active weights buffer with synthesized baseline */
+    octopssp_nnue_init_default_baseline(&g_nnue_weights);
     g_nnue_initialized = true;
     return true;
+}
+
+void octopssp_nnue_set_weights(const HalfKAv2_NNUEWeights* src) {
+    if (!src) return;
+    octopssp_nnue_init_factorizer_table();
+    memcpy(&g_nnue_weights, src, sizeof(HalfKAv2_NNUEWeights));
+    g_nnue_initialized = true;
 }
 
 void octopssp_nnue_refresh_accumulator(const board_t* brd, nnue_accumulator_t* acc, color_t perspective) {
     if (acc == NULL || brd == NULL) {
         return;
-    }
-
-    if (!g_nnue_initialized) {
-        octopssp_nnue_init(NULL);
     }
 
     color_t p_idx = (perspective == COLOR_BLACK) ? COLOR_BLACK : COLOR_WHITE;
@@ -156,10 +137,15 @@ void octopssp_nnue_refresh_accumulator(const board_t* brd, nnue_accumulator_t* a
         : (square_t)octopssp_tzcnt_u64(brd->king_black ? brd->king_black : 1ULL);
 
     if (raw_king_sq > SQ_H8) {
-        raw_king_sq = SQ_E1;
+        raw_king_sq = (perspective == COLOR_WHITE) ? SQ_E1 : SQ_E8;
     }
 
+    bool h = (raw_king_sq % 8) < 4;
+
     square_t oriented_king_sq = (perspective == COLOR_WHITE) ? raw_king_sq : (square_t)(raw_king_sq ^ 56);
+    if (h) {
+        oriented_king_sq ^= 7;
+    }
 
     bitboard_t occ = brd->all_pieces;
     while (occ != 0ULL) {
@@ -244,4 +230,3 @@ bool octopssp_nnue_verify_accumulator(const board_t* brd, const state_info_t* st
     }
     return true;
 }
-

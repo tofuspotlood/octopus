@@ -7,9 +7,6 @@
 #include "macro_utils.h"
 
 int16_t PLAYER(octopssp_eval_position)(const board_t* brd, state_info_t* st) {
-    if (!g_nnue_initialized) {
-        octopssp_eval_init(NULL);
-    }
     if (brd == NULL) {
         return 0;
     }

@@ -15,9 +15,12 @@
 #include "chess.h"
 #include "nnue.h"
 
-/* Initializes Layer 5 NNUE evaluation pipeline parameters.
- * Returns true on success (or when using default baseline), false if specified file load fails. */
-bool octopssp_eval_init(const char* weights_file);
+/* Initializes Layer 5 NNUE evaluation pipeline parameters (parameterless).
+ * Returns true on successful initialization of baseline weights and tables. */
+bool octopssp_eval_init(void);
+
+/* Runs Area B positional evaluation accuracy & sensitivity benchmarks on active g_nnue_weights */
+bool octopssp_eval_verify_accuracy(void);
 
 /* Perspective-split compile-time leaf node NNUE evaluation routines */
 int16_t octopssp_eval_position_white(const board_t* brd, state_info_t* st);

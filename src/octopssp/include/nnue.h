@@ -85,10 +85,11 @@ static inline int16_t saturate_to_int16(int32_t val) {
     return (int16_t)val;
 }
 
-/* Helper: Extract piece type (1..6 for friendly, 7..12 for enemy relative to perspective) and oriented square */
+/* Layer 5a NNUE Substrate Initialization Protocol */
+bool octopssp_nnue_init(void);
 
-/* Layer 5a NNUE Engine Initialization Protocol */
-bool octopssp_nnue_init(const char* weights_file);
+/* Copies candidate weights directly into g_nnue_weights in memory */
+void octopssp_nnue_set_weights(const HalfKAv2_NNUEWeights* src);
 
 /* Performs full accumulator refresh from scratch for the given player perspective */
 void octopssp_nnue_refresh_accumulator(const board_t* brd, nnue_accumulator_t* acc, color_t perspective);
