@@ -26,6 +26,8 @@
 #include "uci_position.h"
 #include "uci_options.h"
 #include "uci_display.h"
+#include "tt.h"
+#include "qtt.h"
 
 static int tests_run = 0;
 static int tests_passed = 0;
@@ -94,6 +96,8 @@ static void test_uci_init_and_defaults(void) {
     ASSERT_TEST(options->own_book == true, "Default OwnBook option is true");
     ASSERT_TEST(options->book_depth == 30, "Default BookDepth option is 30");
     ASSERT_TEST(options->syzygy_path[0] == '\0', "Default SyzygyPath is empty string");
+    ASSERT_TEST(tt_white != NULL && tt_black != NULL, "Mainline TTs (tt_white, tt_black) non-NULL on uci_init");
+    ASSERT_TEST(qtt_white != NULL && qtt_black != NULL, "Quiescence TTs (qtt_white, qtt_black) non-NULL on uci_init");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -173,6 +177,8 @@ static void test_uci_setoption(void) {
     octopus_uci_cmd_setoption("name Hash value 512");
     restore_stdout();
     ASSERT_TEST(opts->hash_size_mb == 512, "setoption successfully updates Hash size to 512 MB");
+    ASSERT_TEST(tt_num_buckets > 0, "Main TT buckets allocated after Hash setoption");
+    ASSERT_TEST(qtt_num_buckets > 0, "QTT buckets allocated after Hash setoption");
 
     suppress_stdout();
     octopus_uci_cmd_setoption("name Threads value 32");
@@ -261,11 +267,11 @@ static void test_uci_command_dispatch(void) {
     octopus_uci_parse_line("what do you mean?");
     octopus_uci_parse_line("stop now");
     restore_stdout();
-    
+
     /* Verify string table accessors remain valid for active localization catalog */
     const char* unknown_cmd_pattern = literals_get_str(STR_UCI_UNKNOWN_COMMAND);
     const char* unknown_param_pattern = literals_get_str(STR_UCI_UNKNOWN_PARAMETER);
-    
+
     ASSERT_TEST(unknown_cmd_pattern != NULL && strlen(unknown_cmd_pattern) > 0,
                 "literals_get_str(STR_UCI_UNKNOWN_COMMAND) returns valid catalog pattern");
     ASSERT_TEST(unknown_param_pattern != NULL && strlen(unknown_param_pattern) > 0,

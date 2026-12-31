@@ -9,10 +9,26 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include "uci_handlers.h"
+#include <stdint.h>
 
 /* Command handler callback signature */
 typedef void (*uci_cmd_handler_t)(const char* args);
+
+#include "uci_handlers.h"
+
+/* Structure holding parsed UCI 'go' parameters */
+typedef struct {
+    int64_t  wtime;
+    int64_t  btime;
+    int64_t  winc;
+    int64_t  binc;
+    int32_t  movestogo;
+    int32_t  depth;
+    uint64_t nodes;
+    int64_t  movetime;
+    bool     infinite;
+    bool     ponder;
+} uci_go_params_t;
 
 /* Match modes for command line processing */
 typedef enum {
@@ -54,7 +70,8 @@ typedef struct {
     uci_cmd_handler_t  handler;
 } uci_cmd_entry_t;
 
-/* Central parsing entry point */
+/* Central parsing entry points */
 void octopus_uci_parse_line(const char* line_buf);
+void octopus_uci_parse_go_params(const char* args, uci_go_params_t* params);
 
 #endif /* OCTOPUS_UCI_PARSER_H */

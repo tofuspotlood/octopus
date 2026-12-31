@@ -9,6 +9,7 @@
 #include "uci.h"
 #include "literals.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -19,6 +20,51 @@ static const uci_cmd_entry_t g_uci_cmd_table[UCI_CMD_COUNT] = {
     UCI_COMMAND_TABLE(DEFINE_UCI_CMD_ENTRY)
 #undef DEFINE_UCI_CMD_ENTRY
 };
+
+void octopus_uci_parse_go_params(const char* args, uci_go_params_t* params) {
+    if (!params) return;
+    memset(params, 0, sizeof(*params));
+
+    if (!args || *args == '\0') return;
+
+    char buf[1024];
+    strncpy(buf, args, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+
+    char* token = strtok(buf, " \t\r\n");
+    while (token) {
+        if (strcmp(token, "wtime") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->wtime = atoll(token);
+        } else if (strcmp(token, "btime") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->btime = atoll(token);
+        } else if (strcmp(token, "winc") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->winc = atoll(token);
+        } else if (strcmp(token, "binc") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->binc = atoll(token);
+        } else if (strcmp(token, "movestogo") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->movestogo = atoi(token);
+        } else if (strcmp(token, "depth") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->depth = atoi(token);
+        } else if (strcmp(token, "nodes") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->nodes = (uint64_t)atoll(token);
+        } else if (strcmp(token, "movetime") == 0) {
+            token = strtok(NULL, " \t\r\n");
+            if (token) params->movetime = atoll(token);
+        } else if (strcmp(token, "infinite") == 0) {
+            params->infinite = true;
+        } else if (strcmp(token, "ponder") == 0) {
+            params->ponder = true;
+        }
+        token = strtok(NULL, " \t\r\n");
+    }
+}
 
 void octopus_uci_parse_line(const char* line_buf) {
     if (!line_buf) return;

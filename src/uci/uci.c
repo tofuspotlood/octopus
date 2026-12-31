@@ -13,6 +13,8 @@
 #include "literals.h"
 #include "bitboards.h"
 #include "eval.h"
+#include "tt.h"
+#include "qtt.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +29,13 @@ uci_state_t* octopus_uci_get_state(void) {
 void octopus_uci_init(void) {
     memset(&g_uci_state, 0, sizeof(g_uci_state));
     octopus_uci_options_init_defaults();
+
+    uci_options_t* opts = octopus_uci_get_options();
+    octopssp_tt_init((size_t)opts->hash_size_mb);
+    size_t qtt_mb = opts->hash_size_mb / 2;
+    if (qtt_mb == 0) qtt_mb = 1;
+    octopssp_qtt_init(qtt_mb);
+
     octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &g_uci_state.current_board, &g_uci_state.current_state);
     g_uci_state.quit_flag = false;
     g_uci_state.uci_handshake_done = false;
@@ -102,4 +111,7 @@ void octopus_uci_loop(void) {
         }
         octopus_uci_parse_line(line_buf);
     }
+
+    octopssp_tt_free();
+    octopssp_qtt_free();
 }

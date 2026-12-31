@@ -9,6 +9,7 @@
 #include "uci_position.h"
 #include "uci_display.h"
 #include "uci_options.h"
+#include "uci_time.h"
 #include "literals.h"
 #include "bitboards.h"
 #include "eval.h"
@@ -56,6 +57,16 @@ void octopus_uci_handler_go(const char* args) {
 
     uci_state_t* state = octopus_uci_get_state();
 
+    uci_go_params_t params;
+    octopus_uci_parse_go_params(args, &params);
+
+    uci_options_t* opts = octopus_uci_get_options();
+    int move_overhead = (int)opts->move_overhead;
+
+    color_t active_color = (state->game_ply % 2 == 0) ? COLOR_WHITE : COLOR_BLACK;
+
+    uci_time_allocate(&g_time_control, active_color, &params, move_overhead);
+
     if (*args == '\0') {
         /* Bare 'go' command execution */
         octopus_board_check(&state->current_board);
@@ -99,6 +110,7 @@ void octopus_uci_handler_go(const char* args) {
 void octopus_uci_handler_stop(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
+    atomic_store(&g_time_control.stop_flag, true);
     if (!state->is_searching) {
         return;
     }

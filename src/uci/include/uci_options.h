@@ -17,6 +17,7 @@ typedef struct {
     bool own_book;
     uint32_t book_depth;
     bool uci_chess960;
+    uint32_t move_overhead;
     char syzygy_path[256];
     char nnue_file_path[256];
 } uci_options_t;

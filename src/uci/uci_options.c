@@ -9,6 +9,8 @@
 #include "uci_nnuefile.h"
 #include "eval.h"
 #include "literals.h"
+#include "tt.h"
+#include "qtt.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +29,7 @@ void octopus_uci_options_init_defaults(void) {
     g_uci_options.own_book = true;
     g_uci_options.book_depth = 30;
     g_uci_options.uci_chess960 = false;
+    g_uci_options.move_overhead = 10;
     g_uci_options.syzygy_path[0] = '\0';
     g_uci_options.nnue_file_path[0] = '\0';
 }
@@ -38,6 +41,7 @@ void octopus_uci_print_options(void) {
     literals_print_str(STR_OPTION_OWN_BOOK);
     literals_print_str(STR_OPTION_BOOK_DEPTH);
     literals_print_str(STR_OPTION_UCI_CHESS960);
+    literals_print_str(STR_OPTION_MOVE_OVERHEAD);
     literals_print_str(STR_OPTION_NNUE_FILE);
 }
 
@@ -89,7 +93,20 @@ void octopus_uci_cmd_setoption(const char* args_str) {
     if (strcasecmp(name_buf, "Hash") == 0) {
         int h = atoi(val_buf);
         if (h >= 1 && h <= 131072) {
-            g_uci_options.hash_size_mb = (uint32_t)h;
+            uci_state_t* state = octopus_uci_get_state();
+            if (state->is_searching) {
+                return;
+            }
+
+            if (g_uci_options.hash_size_mb != (uint32_t)h) {
+                g_uci_options.hash_size_mb = (uint32_t)h;
+                size_t main_tt_mb = (size_t)g_uci_options.hash_size_mb;
+                size_t qtt_mb = main_tt_mb / 2;
+                if (qtt_mb == 0) qtt_mb = 1;
+
+                octopssp_tt_init(main_tt_mb);
+                octopssp_qtt_init(qtt_mb);
+            }
         } else {
             octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
@@ -120,6 +137,13 @@ void octopus_uci_cmd_setoption(const char* args_str) {
             g_uci_options.uci_chess960 = true;
         } else if (strcasecmp(val_buf, "false") == 0 || strcmp(val_buf, "0") == 0) {
             g_uci_options.uci_chess960 = false;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
+        }
+    } else if (strcasecmp(name_buf, "Move Overhead") == 0 || strcasecmp(name_buf, "MoveOverhead") == 0) {
+        int mo = atoi(val_buf);
+        if (mo >= 0 && mo <= 5000) {
+            g_uci_options.move_overhead = (uint32_t)mo;
         } else {
             octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
