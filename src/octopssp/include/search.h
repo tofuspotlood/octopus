@@ -36,13 +36,17 @@
 #define SEE_VAL_KING         20000
 #define QSEARCH_DELTA_MARGIN 720
 
-/* Mainline Forward Pruning Parameters (Native NNUE Scale) */
+/* Mainline Forward Pruning & LMR Parameters (Native NNUE Scale) */
 #define RFP_MAX_DEPTH        6
 #define RFP_MARGIN           300
 #define FUTILITY_MAX_DEPTH   5
 #define FUTILITY_BASE        360
 #define FUTILITY_MARGIN      300
 #define LMP_MAX_DEPTH        5
+#define SEE_STAGE2_MAX_DEPTH 4
+#define SEE_STAGE2_MARGIN    360
+#define LMR_MAX_DEPTH        64
+#define LMR_MAX_MOVES        64
 
 static inline int16_t octopssp_see_piece_value(piece_type_t pt) {
     switch (pt) {
@@ -84,6 +88,9 @@ typedef struct {
 
 /* Cooperative Search Abort Flag (Polled in Layer 6, Controlled by Layer 7) */
 extern atomic_bool g_octopssp_stop_search;
+
+/* Precomputed Logarithmic LMR Reduction Table [depth][legal_searched] */
+extern const uint8_t g_lmr_table[LMR_MAX_DEPTH][LMR_MAX_MOVES];
 
 /* Perspective-Split Search & SEE Driver Function Declarations */
 bool octopssp_see_ge_white(const board_t* brd, uint16_t move, int16_t threshold);

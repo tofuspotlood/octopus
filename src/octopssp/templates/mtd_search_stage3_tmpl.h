@@ -34,13 +34,15 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     octopssp_state_init(&next_st);
     next_st.previous = st;
 
-    /* Late Move Reduction (LMR) Calculation */
+    /* Table-Driven Late Move Reduction (LMR) Calculation */
     int reduction = 0;
     if (legal_searched >= 3 && depth >= 3 && brd->checkers == 0ULL) {
+        int lmr_d = (depth < LMR_MAX_DEPTH) ? depth : (LMR_MAX_DEPTH - 1);
+        int lmr_m = (legal_searched < LMR_MAX_MOVES) ? legal_searched : (LMR_MAX_MOVES - 1);
         uint8_t from_sq = UNPACK_MOVE_FROM(move);
         uint8_t to_sq = UNPACK_MOVE_TO(move);
         int hist_val = ss->history[PLAYER_COLOR_INDEX][from_sq][to_sq];
-        reduction = 1 + (depth / 6) - (hist_val / 8192);
+        reduction = (int)g_lmr_table[lmr_d][lmr_m] - (hist_val / 8192);
         if (reduction < 0) reduction = 0;
         if (reduction >= depth - 1) reduction = depth - 2;
     }

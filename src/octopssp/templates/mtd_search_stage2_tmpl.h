@@ -12,6 +12,18 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
 
     if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
 
+    /* Stage 2 Shallow SEE Pruning: Prune losing captures at shallow depths */
+    uint8_t flags = UNPACK_MOVE_FLAGS(move);
+    if (depth <= SEE_STAGE2_MAX_DEPTH &&
+        brd->checkers == 0ULL &&
+        legal_searched > 0 &&
+        (flags == FLAG_NORMAL || flags == FLAG_EN_PASSANT)) {
+        int16_t see_thresh = (int16_t)(-(int32_t)SEE_STAGE2_MARGIN * depth);
+        if (!PLAYER(octopssp_see_ge)(brd, move, see_thresh)) {
+            continue;
+        }
+    }
+
     state_info_t next_st;
     octopssp_state_init(&next_st);
     next_st.previous = st;
