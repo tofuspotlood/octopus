@@ -52,6 +52,7 @@ static void print_bitboard_ascii(const char* label, bitboard_t bb) {
 }
 
 static void octopssp_dump_root_bitfield_state(const board_t* brd, const state_info_t* st, color_t active_color, const char* pos_name) {
+    (void)st;
     printf("\n=====================================================\n");
     printf("  ROOT BITFIELD DIAGNOSTIC DUMP: %s\n", pos_name);
     printf("  Active Color: %s\n", (active_color == COLOR_WHITE) ? "WHITE" : "BLACK");
@@ -64,7 +65,7 @@ static void octopssp_dump_root_bitfield_state(const board_t* brd, const state_in
     printf("  all_attacks_white: 0x%016llX\n", (unsigned long long)brd->all_attacks_white);
     printf("  all_attacks_black: 0x%016llX\n", (unsigned long long)brd->all_attacks_black);
     printf("  pinned_pieces    : 0x%016llX\n", (unsigned long long)brd->pinned_pieces);
-    printf("  st->checkers     : 0x%016llX\n", (unsigned long long)st->checkers);
+    printf("  brd->checkers    : 0x%016llX\n", (unsigned long long)brd->checkers);
     printf("=====================================================\n");
 
     print_bitboard_ascii("White Attack Coverage (all_attacks_white)", brd->all_attacks_white);

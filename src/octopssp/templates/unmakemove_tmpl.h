@@ -129,8 +129,23 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
     }
 
     /* 6. Attack Bitboard, Pin & Checker Synchronization for Restored Board State */
-    octopssp_update_attack_bitboards_white(brd);
-    octopssp_update_attack_bitboards_black(brd);
+    if (st->attacks_dirty) {
+        brd->pawns_attacks_white   = st->saved_pawns_attacks_white;
+        brd->knights_attacks_white = st->saved_knights_attacks_white;
+        brd->bishops_attacks_white = st->saved_bishops_attacks_white;
+        brd->rooks_attacks_white   = st->saved_rooks_attacks_white;
+        brd->queens_attacks_white  = st->saved_queens_attacks_white;
+        brd->king_attacks_white    = st->saved_king_attacks_white;
+        brd->all_attacks_white     = st->saved_all_attacks_white;
+
+        brd->pawns_attacks_black   = st->saved_pawns_attacks_black;
+        brd->knights_attacks_black = st->saved_knights_attacks_black;
+        brd->bishops_attacks_black = st->saved_bishops_attacks_black;
+        brd->rooks_attacks_black   = st->saved_rooks_attacks_black;
+        brd->queens_attacks_black  = st->saved_queens_attacks_black;
+        brd->king_attacks_black    = st->saved_king_attacks_black;
+        brd->all_attacks_black     = st->saved_all_attacks_black;
+    }
 
     brd->pinned_pieces = 0ULL;
     for (int s = 0; s < 64; s++) {

@@ -44,12 +44,7 @@ struct state_info {
     square_t            en_passant_sq;         /* En-passant file target square (or SQ_NONE) */
     piece_type_t        captured_piece;        /* Captured piece type (or PIECE_TYPE_NONE) */
 
-    /* 2. Precomputed Pin & Checker Metadata (Calculated at Node Entry) */
-    bitboard            checkers;              /* Active checkers bitmask attacking King */
-    bitboard            pinned_pieces;         /* Active color pinned piece bitmask */
-    bitboard            pin_ray[64];           /* Precomputed king-to-pinner ray masks per square */
-
-    /* 3. Saved Attack Bitboards (Preserves parent board_t attack masks across Make/Unmake) */
+    /* 2. Saved Attack Bitboards (Preserves parent board_t attack masks across Make/Unmake) */
     bitboard_t          saved_pawns_attacks_white;
     bitboard_t          saved_knights_attacks_white;
     bitboard_t          saved_bishops_attacks_white;
@@ -66,10 +61,10 @@ struct state_info {
     bitboard_t          saved_king_attacks_black;
     bitboard_t          saved_all_attacks_black;
 
-    /* 4. Deferred HalfKA NNUE Change Log */
+    /* 3. Deferred HalfKA NNUE Change Log */
     dirty_log_t         dirty_log;             /* Incremental piece mutation log */
 
-    /* 5. History Stack Linkage */
+    /* 4. History Stack Linkage */
     struct state_info*  previous;              /* Pointer to parent ply state frame */
 };
 
@@ -87,11 +82,6 @@ static inline void octopssp_state_init(state_info_t* st) {
     st->attacks_dirty = 0;
     st->en_passant_sq = SQ_NONE;
     st->captured_piece = PIECE_TYPE_NONE;
-    st->checkers = 0ULL;
-    st->pinned_pieces = 0ULL;
-    for (int i = 0; i < 64; i++) {
-        st->pin_ray[i] = 0ULL;
-    }
 
     st->saved_pawns_attacks_white   = 0ULL;
     st->saved_knights_attacks_white = 0ULL;
