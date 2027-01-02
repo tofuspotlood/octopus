@@ -68,6 +68,16 @@ if (tt_hit) {
     ss->stats.nnue_evals++;
 }
 
+/* 3b. Reverse Futility Pruning (RFP / Static Null-Move Pruning) */
+if (curr_ply > 0 &&
+    depth <= RFP_MAX_DEPTH &&
+    brd->checkers == 0ULL &&
+    beta > -SCORE_MATE + MAX_SEARCH_DEPTH &&
+    beta < SCORE_MATE - MAX_SEARCH_DEPTH &&
+    (int32_t)static_eval - (int32_t)RFP_MARGIN * depth >= (int32_t)beta) {
+    return static_eval;
+}
+
 /* 4. Null-Move Pruning (NMP) */
 bitboard non_pawns = brd->PLAYER(knights) | brd->PLAYER(bishops) | brd->PLAYER(rooks) | brd->PLAYER(queens);
 if (depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0ULL && st->plies_from_null > 0) {

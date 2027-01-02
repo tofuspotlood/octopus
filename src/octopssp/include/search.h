@@ -36,6 +36,14 @@
 #define SEE_VAL_KING         20000
 #define QSEARCH_DELTA_MARGIN 720
 
+/* Mainline Forward Pruning Parameters (Native NNUE Scale) */
+#define RFP_MAX_DEPTH        6
+#define RFP_MARGIN           300
+#define FUTILITY_MAX_DEPTH   5
+#define FUTILITY_BASE        360
+#define FUTILITY_MARGIN      300
+#define LMP_MAX_DEPTH        5
+
 static inline int16_t octopssp_see_piece_value(piece_type_t pt) {
     switch (pt) {
         case PIECE_TYPE_PAWN:   return SEE_VAL_PAWN;

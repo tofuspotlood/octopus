@@ -11,7 +11,6 @@
 #include "uci_time.h"
 #include "uci_position.h"
 #include "uci.h"
-#include "uci_nnuefile.h"
 #include "literals.h"
 #include "chess.h"
 #include <stdio.h>
@@ -21,6 +20,12 @@
 #include <pthread.h>
 #include <time.h>
 #include <errno.h>
+#include <limits.h>
+
+/* Bounded MTD(f) step-doubling and pass-ceiling parameters (internal NNUE units) */
+#define MTD_INIT_STEP  16
+#define MTD_MAX_STEP   128
+#define MTD_MAX_PASSES 20
 
 static uint16_t g_completed_root_pv[MAX_SEARCH_DEPTH];
 static uint8_t  g_completed_root_pv_len = 0;
@@ -29,45 +34,43 @@ static atomic_bool g_search_active = false;
 static atomic_bool g_suppress_bestmove = false;
 static uci_go_params_t g_async_go_params;
 
-/* Layer 7 Watchdog Timer State (CLOCK_MONOTONIC condvar) */
-static pthread_t       g_watchdog_thread;
+/* Layer 7 Watchdog Timer State (CLOCK_MONOTONIC) */
+static pthread_t g_watchdog_thread;
+static atomic_bool g_watchdog_running = false;
+static atomic_bool g_watchdog_cancel = false;
 static pthread_mutex_t g_watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t  g_watchdog_cond;
-static bool            g_watchdog_cond_init = false;
-static atomic_bool     g_watchdog_active = false;
-static bool            g_watchdog_done = false;
-static int64_t         g_watchdog_limit_ms = 0;
+static pthread_cond_t g_watchdog_cond;
+static bool g_watchdog_cond_init = false;
+static int64_t g_watchdog_deadline_ms = 0;
+
+static int uci_normalize_cp(int16_t internal_score) {
+    return ((int32_t)internal_score * 100) / 360;
+}
 
 static void* watchdog_thread_func(void* arg) {
     (void)arg;
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-
-    int64_t add_sec  = g_watchdog_limit_ms / 1000;
-    int64_t add_nsec = (g_watchdog_limit_ms % 1000) * 1000000LL;
-    ts.tv_sec  += (time_t)add_sec;
-    ts.tv_nsec += (long)add_nsec;
-    if (ts.tv_nsec >= 1000000000L) {
-        ts.tv_sec  += 1;
-        ts.tv_nsec -= 1000000000L;
-    }
+    ts.tv_sec  = (time_t)(g_watchdog_deadline_ms / 1000);
+    ts.tv_nsec = (long)((g_watchdog_deadline_ms % 1000) * 1000000L);
 
     pthread_mutex_lock(&g_watchdog_mutex);
-    while (!g_watchdog_done) {
-        int rc = pthread_cond_timedwait(&g_watchdog_cond, &g_watchdog_mutex, &ts);
-        if (rc == ETIMEDOUT) {
-            atomic_store(&g_time_control.stop_flag, true);
-            atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
-            break;
-        }
+    int rc = 0;
+    while (!atomic_load(&g_watchdog_cancel) && rc != ETIMEDOUT) {
+        rc = pthread_cond_timedwait(&g_watchdog_cond, &g_watchdog_mutex, &ts);
     }
     pthread_mutex_unlock(&g_watchdog_mutex);
+
+    if (rc == ETIMEDOUT && !atomic_load(&g_watchdog_cancel)) {
+        atomic_store(&g_time_control.stop_flag, true);
+        atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
+    }
     return NULL;
 }
 
-static void watchdog_start(int64_t limit_ms) {
-    if (limit_ms <= 0 || limit_ms == INT64_MAX) return;
-    if (atomic_load(&g_watchdog_active)) return;
+static void watchdog_start(void) {
+    if (g_time_control.hard_limit_ms == INT64_MAX) {
+        return;
+    }
 
     if (!g_watchdog_cond_init) {
         pthread_condattr_t attr;
@@ -78,39 +81,27 @@ static void watchdog_start(int64_t limit_ms) {
         g_watchdog_cond_init = true;
     }
 
-    pthread_mutex_lock(&g_watchdog_mutex);
-    g_watchdog_done = false;
-    g_watchdog_limit_ms = limit_ms;
-    pthread_mutex_unlock(&g_watchdog_mutex);
+    g_watchdog_deadline_ms = g_time_control.start_time_ms + g_time_control.hard_limit_ms;
+    atomic_store(&g_watchdog_cancel, false);
+    atomic_store(&g_watchdog_running, true);
 
-    if (pthread_create(&g_watchdog_thread, NULL, watchdog_thread_func, NULL) == 0) {
-        atomic_store(&g_watchdog_active, true);
+    if (pthread_create(&g_watchdog_thread, NULL, watchdog_thread_func, NULL) != 0) {
+        atomic_store(&g_watchdog_running, false);
     }
 }
 
 static void watchdog_stop(void) {
-    if (!atomic_load(&g_watchdog_active)) return;
+    if (!atomic_load(&g_watchdog_running)) {
+        return;
+    }
 
     pthread_mutex_lock(&g_watchdog_mutex);
-    g_watchdog_done = true;
+    atomic_store(&g_watchdog_cancel, true);
     pthread_cond_signal(&g_watchdog_cond);
     pthread_mutex_unlock(&g_watchdog_mutex);
 
     pthread_join(g_watchdog_thread, NULL);
-    atomic_store(&g_watchdog_active, false);
-}
-
-/* Normalizes internal NNUE score units to calibrated UCI centipawns */
-static inline int uci_normalize_cp(int16_t internal_score) {
-    int pawn_val = octopus_nnuefile_get_pawn_value();
-    if (pawn_val <= 0) {
-        pawn_val = OCTOPUS_DEFAULT_PAWN_VALUE;
-    }
-    int s = (int)internal_score;
-    int half = pawn_val / 2;
-    return (s >= 0)
-        ? (s * 100 + half) / pawn_val
-        : (s * 100 - half) / pawn_val;
+    atomic_store(&g_watchdog_running, false);
 }
 
 /* Converts packed 16-bit move_t into standard UCI coordinate notation string (e.g., "e2e4", "a7a8q") */
@@ -153,8 +144,6 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
     /* Pre-condition invariant check */
     octopus_board_check(brd);
 
-    atomic_store_explicit(&g_octopssp_stop_search, false, memory_order_relaxed);
-
     search_stack_t ss;
     octopssp_search_stack_init(&ss);
 
@@ -173,13 +162,7 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         active_color = (st->game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
     }
 
-    /* Arm Layer 7 watchdog timer if a hard time limit is active */
-    if (g_time_control.hard_limit_ms != INT64_MAX) {
-        int64_t elapsed = uci_time_get_current_ms() - g_time_control.start_time_ms;
-        int64_t rem = g_time_control.hard_limit_ms - elapsed;
-        if (rem <= 0) rem = 1;
-        watchdog_start(rem);
-    }
+    watchdog_start();
 
     for (int depth = 1; depth <= max_target_depth; depth++) {
         if (uci_should_stop(&g_time_control, ss.stats.nodes) ||
@@ -187,17 +170,59 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             break;
         }
 
-        ss.stats.seldepth = 0;
-
         int16_t upper_bound = SCORE_INFINITE;
         int16_t lower_bound = -SCORE_INFINITE;
         int16_t g = gamma;
+        int32_t step = MTD_INIT_STEP;
+        int last_dir = 0;
+        int passes = 0;
 
-        while (lower_bound < upper_bound) {
-            int16_t beta = (g == lower_bound) ? g + 1 : g;
+        while (lower_bound < upper_bound && passes < MTD_MAX_PASSES) {
+            int16_t beta;
+            if (passes == 0) {
+                beta = (g == lower_bound) ? (int16_t)(g + 1) : g;
+            } else if (lower_bound > -SCORE_INFINITE && upper_bound < SCORE_INFINITE) {
+                /* Phase 2: Both bounds established -> bisect strictly inside [lower_bound + 1, upper_bound] */
+                int32_t mid = (int32_t)lower_bound + ((int32_t)upper_bound - (int32_t)lower_bound + 1) / 2;
+                beta = (int16_t)mid;
+            } else if (lower_bound > -SCORE_INFINITE) {
+                /* Phase 1a: Failed high (upper_bound still +inf) -> bounded outward step-doubling */
+                if (g >= SCORE_MATE - MAX_SEARCH_DEPTH) {
+                    beta = (int16_t)(g + 1);
+                } else {
+                    if (last_dir == 1) {
+                        step = (step * 2 < MTD_MAX_STEP) ? (step * 2) : MTD_MAX_STEP;
+                    } else {
+                        step = MTD_INIT_STEP;
+                        last_dir = 1;
+                    }
+                    int32_t next_beta = (int32_t)g + step;
+                    if (next_beta >= SCORE_INFINITE) next_beta = SCORE_INFINITE - 1;
+                    if (next_beta <= (int32_t)lower_bound) next_beta = (int32_t)lower_bound + 1;
+                    beta = (int16_t)next_beta;
+                }
+            } else {
+                /* Phase 1b: Failed low (lower_bound still -inf) -> bounded outward step-doubling */
+                if (g <= -SCORE_MATE + MAX_SEARCH_DEPTH) {
+                    beta = g;
+                } else {
+                    if (last_dir == -1) {
+                        step = (step * 2 < MTD_MAX_STEP) ? (step * 2) : MTD_MAX_STEP;
+                    } else {
+                        step = MTD_INIT_STEP;
+                        last_dir = -1;
+                    }
+                    int32_t next_beta = (int32_t)g - step;
+                    if (next_beta <= -SCORE_INFINITE) next_beta = -SCORE_INFINITE + 1;
+                    if (next_beta > (int32_t)upper_bound) next_beta = (int32_t)upper_bound;
+                    beta = (int16_t)next_beta;
+                }
+            }
+
             int16_t score = (active_color == COLOR_WHITE)
                 ? octopssp_mtd_search_white(brd, st, &ss, beta, depth)
                 : octopssp_mtd_search_black(brd, st, &ss, beta, depth);
+            passes++;
 
             if (atomic_load(&g_time_control.stop_flag) ||
                 atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
@@ -217,6 +242,12 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         if (atomic_load(&g_time_control.stop_flag) ||
             atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
             break;
+        }
+
+        if (lower_bound < upper_bound &&
+            lower_bound > -SCORE_INFINITE &&
+            upper_bound < SCORE_INFINITE) {
+            g = (int16_t)((int32_t)lower_bound + ((int32_t)upper_bound - (int32_t)lower_bound) / 2);
         }
 
         gamma = g;
@@ -249,19 +280,8 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         }
 
         if (!atomic_load(&g_suppress_bestmove)) {
-            int abs_gamma = (gamma < 0) ? -(int)gamma : (int)gamma;
-            if (abs_gamma >= SCORE_MATE - MAX_SEARCH_DEPTH) {
-                int plies_to_mate = SCORE_MATE - abs_gamma;
-                int moves_to_mate = (plies_to_mate + 1) / 2;
-                if (moves_to_mate < 1) {
-                    moves_to_mate = 1;
-                }
-                int mate_val = (gamma < 0) ? -moves_to_mate : moves_to_mate;
-                literals_print_str_fmt(STR_UCI_INFO_MATE_LINE, depth, ss.stats.seldepth, mate_val, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
-            } else {
-                int cp_score = uci_normalize_cp(gamma);
-                literals_print_str_fmt(STR_UCI_INFO_LINE, depth, ss.stats.seldepth, cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
-            }
+            int cp_score = uci_normalize_cp(gamma);
+            literals_print_str_fmt(STR_UCI_INFO_LINE, depth, ss.stats.seldepth, cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
         }
 
         /* Soft time limit termination check */

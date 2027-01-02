@@ -11,6 +11,7 @@
 #include "literals.h"
 #include "bitboards.h"
 #include "zobrist.h"
+#include "moves.h"
 #include "eval.h"
 #include "nnue.h"
 #include <time.h>
@@ -26,7 +27,7 @@ void octopus_uci_cmd_position(const char* args_str) {
     if (!state) return;
 
     /* Make writable local copy of args_str to guarantee const-safety */
-    char args_copy[2048];
+    char args_copy[OCTOPUS_UCI_CMD_BUFFER_SIZE];
     strncpy(args_copy, args_str, sizeof(args_copy) - 1);
     args_copy[sizeof(args_copy) - 1] = '\0';
 
@@ -66,13 +67,19 @@ void octopus_uci_cmd_position(const char* args_str) {
         return;
     }
 
-    /* Process move list if present */
+    /* Seed root history stack frame */
+    uint32_t hist_idx = 0;
+    state->game_ply = 0;
+    state->history_stack[0] = state->current_state;
+    state->history_stack[0].previous = NULL;
+
+    /* Replay move list through Layer 4 make_move to preserve castling, EP, halfmove clock, and history */
     if (moves_pos) {
         char* moves_list = moves_pos + 5;
         char* token_context = NULL;
         char* move_tok = strtok_r(moves_list, " \t\r\n", &token_context);
 
-        while (move_tok != NULL) {
+        while (move_tok != NULL && (hist_idx + 1U) < MAX_MOVES_PER_GAME) {
             if (strlen(move_tok) >= 4) {
                 int from_f = move_tok[0] - 'a';
                 int from_r = move_tok[1] - '1';
@@ -104,31 +111,54 @@ void octopus_uci_cmd_position(const char* args_str) {
                         else if (state->current_board.king_black & from_mask) pc = PIECE_TYPE_KING;
                     }
 
-                    piece_type_t promo_pc = PIECE_TYPE_NONE;
-                    if (move_tok[4] != '\0') {
-                        switch (tolower((unsigned char)move_tok[4])) {
-                            case 'n': promo_pc = PIECE_TYPE_KNIGHT; break;
-                            case 'b': promo_pc = PIECE_TYPE_BISHOP; break;
-                            case 'r': promo_pc = PIECE_TYPE_ROOK; break;
-                            case 'q': promo_pc = PIECE_TYPE_QUEEN; break;
-                            default: break;
-                        }
-                    }
-
                     if (pc != PIECE_TYPE_NONE) {
-                        octopus_board_set_piece(&state->current_board, from_sq, PIECE_TYPE_NONE, side);
-                        piece_type_t final_pc = (promo_pc != PIECE_TYPE_NONE) ? promo_pc : pc;
-                        octopus_board_set_piece(&state->current_board, to_sq, final_pc, side);
-                    }
+                        uint8_t flags = FLAG_NORMAL;
 
-                    state->current_state.game_ply++;
-                    state->active_color = (state->active_color == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
-                    uint64_t zob = octopus_zobrist_calculate(&state->current_board, &state->current_state);
-                    state->current_board.zobrist = zob;
-                    state->current_state.zobrist = zob;
+                        if (move_tok[4] != '\0') {
+                            switch (tolower((unsigned char)move_tok[4])) {
+                                case 'n': flags = FLAG_PROMOTION_KNIGHT; break;
+                                case 'b': flags = FLAG_PROMOTION_BISHOP; break;
+                                case 'r': flags = FLAG_PROMOTION_ROOK; break;
+                                case 'q': flags = FLAG_PROMOTION_QUEEN; break;
+                                default: break;
+                            }
+                        } else if (pc == PIECE_TYPE_KING) {
+                            int file_diff = to_f - from_f;
+                            if (file_diff == 2) {
+                                flags = FLAG_CASTLE_SHORT;
+                            } else if (file_diff == -2) {
+                                flags = FLAG_CASTLE_LONG;
+                            }
+                        } else if (pc == PIECE_TYPE_PAWN && to_sq == state->history_stack[hist_idx].en_passant_sq) {
+                            flags = FLAG_EN_PASSANT;
+                        }
+
+                        uint16_t move = PACK_MOVE(from_sq, to_sq, flags);
+                        state_info_t* prev_st = &state->history_stack[hist_idx];
+                        state_info_t* next_st = &state->history_stack[hist_idx + 1U];
+                        octopssp_state_init(next_st);
+
+                        if (side == COLOR_WHITE) {
+                            octopssp_make_move_white(&state->current_board, move, next_st, prev_st);
+                        } else {
+                            octopssp_make_move_black(&state->current_board, move, next_st, prev_st);
+                        }
+
+                        hist_idx++;
+                        state->game_ply++;
+                        state->active_color = (side == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
+                    }
                 }
             }
             move_tok = strtok_r(NULL, " \t\r\n", &token_context);
+        }
+
+        if (hist_idx > 0) {
+            state->current_state = state->history_stack[hist_idx];
+            state->current_board.zobrist = state->current_state.zobrist;
+            octopus_board_update_attacks(&state->current_board, COLOR_WHITE);
+            octopus_board_update_attacks(&state->current_board, COLOR_BLACK);
+            octopus_board_update_pins(&state->current_board, state->active_color);
         }
     }
 }

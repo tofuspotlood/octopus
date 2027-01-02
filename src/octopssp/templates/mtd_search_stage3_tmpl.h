@@ -12,6 +12,24 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
 
     if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
 
+    /* Stage 3 Forward Pruning (Late Move Pruning & Futility Pruning) */
+    if (brd->checkers == 0ULL &&
+        legal_searched > 0 &&
+        best_score > -SCORE_MATE + MAX_SEARCH_DEPTH &&
+        beta > -SCORE_MATE + MAX_SEARCH_DEPTH &&
+        beta < SCORE_MATE - MAX_SEARCH_DEPTH) {
+        if (depth <= LMP_MAX_DEPTH) {
+            int lmp_limit = 3 + depth * depth;
+            if (legal_searched >= lmp_limit) {
+                break;
+            }
+        }
+        if (depth <= FUTILITY_MAX_DEPTH &&
+            (int32_t)static_eval + (int32_t)FUTILITY_BASE + (int32_t)FUTILITY_MARGIN * depth < (int32_t)beta) {
+            break;
+        }
+    }
+
     state_info_t next_st;
     octopssp_state_init(&next_st);
     next_st.previous = st;
