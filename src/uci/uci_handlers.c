@@ -10,6 +10,7 @@
 #include "uci_display.h"
 #include "uci_options.h"
 #include "uci_time.h"
+#include "search_root.h"
 #include "literals.h"
 #include "bitboards.h"
 #include "eval.h"
@@ -31,6 +32,9 @@ void octopus_uci_handler_uci(const char* args) {
 void octopus_uci_handler_quit(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
+    if (octopssp_search_is_active()) {
+        octopssp_search_stop_async();
+    }
     state->quit_flag = true;
 }
 
@@ -57,27 +61,6 @@ void octopus_uci_handler_go(const char* args) {
 
     uci_state_t* state = octopus_uci_get_state();
 
-    uci_go_params_t params;
-    octopus_uci_parse_go_params(args, &params);
-
-    uci_options_t* opts = octopus_uci_get_options();
-    int move_overhead = (int)opts->move_overhead;
-
-    color_t active_color = (state->game_ply % 2 == 0) ? COLOR_WHITE : COLOR_BLACK;
-
-    uci_time_allocate(&g_time_control, active_color, &params, move_overhead);
-
-    if (*args == '\0') {
-        /* Bare 'go' command execution */
-        octopus_board_check(&state->current_board);
-        state->is_searching = true;
-        int16_t score = octopssp_eval_position(&state->current_board, &state->current_state);
-        (void)score;
-        state->is_searching = false;
-        literals_print_str(STR_UCI_GO_EVAL_START);
-        return;
-    }
-
     if (strncmp(args, "perft", 5) == 0) {
         const char* p = args + 5;
         while (*p && isspace((unsigned char)*p)) p++;
@@ -103,16 +86,25 @@ void octopus_uci_handler_go(const char* args) {
         return;
     }
 
-    /* Unrecognized option/parameter fallthrough */
-    octopus_uci_print_unknown_param(args);
+    uci_go_params_t params;
+    octopus_uci_parse_go_params(args, &params);
+
+    uci_options_t* opts = octopus_uci_get_options();
+    int move_overhead = (int)opts->move_overhead;
+
+    color_t active_color = state->active_color;
+
+    uci_time_allocate(&g_time_control, active_color, &params, move_overhead);
+
+    /* Dispatch search asynchronously */
+    octopssp_search_start_async(&params);
 }
 
 void octopus_uci_handler_stop(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
-    atomic_store(&g_time_control.stop_flag, true);
-    if (!state->is_searching) {
-        return;
+    if (octopssp_search_is_active()) {
+        octopssp_search_stop_async();
     }
     state->is_searching = false;
     literals_print_str(STR_UCI_STOP_ABORT);
@@ -127,5 +119,9 @@ void octopus_uci_handler_display(const char* args) {
 void octopus_uci_handler_ucinewgame(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
+    if (octopssp_search_is_active()) {
+        octopssp_search_stop_async();
+    }
     octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
+    state->active_color = COLOR_WHITE;
 }

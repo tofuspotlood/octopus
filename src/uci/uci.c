@@ -31,12 +31,15 @@ void octopus_uci_init(void) {
     octopus_uci_options_init_defaults();
 
     uci_options_t* opts = octopus_uci_get_options();
-    octopssp_tt_init((size_t)opts->hash_size_mb);
-    size_t qtt_mb = opts->hash_size_mb / 2;
+    size_t main_tt_mb = (size_t)opts->hash_size_mb;
+    size_t qtt_mb = main_tt_mb / 2;
     if (qtt_mb == 0) qtt_mb = 1;
+
+    octopssp_tt_init(main_tt_mb);
     octopssp_qtt_init(qtt_mb);
 
     octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &g_uci_state.current_board, &g_uci_state.current_state);
+    g_uci_state.active_color = COLOR_WHITE;
     g_uci_state.quit_flag = false;
     g_uci_state.uci_handshake_done = false;
     g_uci_state.is_searching = false;
@@ -111,7 +114,4 @@ void octopus_uci_loop(void) {
         }
         octopus_uci_parse_line(line_buf);
     }
-
-    octopssp_tt_free();
-    octopssp_qtt_free();
 }

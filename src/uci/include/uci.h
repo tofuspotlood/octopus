@@ -22,6 +22,7 @@ typedef struct {
     state_info_t current_state;
     state_info_t history_stack[MAX_MOVES_PER_GAME];
     uint32_t game_ply;
+    color_t active_color;
     bool quit_flag;
     bool uci_handshake_done;
     bool is_searching;

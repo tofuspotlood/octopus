@@ -51,4 +51,8 @@ void octopus_get_board_fen(const board_t* brd, const state_info_t* st, char* out
 /* Extracts piece type and oriented square relative to perspective */
 uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);
 
+/* Converts a packed 16-bit move_t into standard UCI coordinate notation string (e.g., "e2e4", "a7a8q", "0000").
+ * out_str must point to a buffer of at least 6 bytes. */
+void octopus_move_to_uci_str(uint16_t move, char* out_str);
+
 #endif /* OCTOPSSP_CHESS_H */

@@ -645,3 +645,41 @@ uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color
         return (!is_white) ? (uint8_t)pt : (uint8_t)(pt + 6);
     }
 }
+
+
+void octopus_move_to_uci_str(uint16_t move, char* out_str) {
+    if (!out_str) return;
+    if (move == MOVE_NONE) {
+        out_str[0] = '0';
+        out_str[1] = '0';
+        out_str[2] = '0';
+        out_str[3] = '0';
+        out_str[4] = '\0';
+        return;
+    }
+
+    uint8_t from_sq = UNPACK_MOVE_FROM(move);
+    uint8_t to_sq   = UNPACK_MOVE_TO(move);
+    uint8_t flags   = UNPACK_MOVE_FLAGS(move);
+
+    out_str[0] = 'a' + (from_sq & 7);
+    out_str[1] = '1' + (from_sq >> 3);
+    out_str[2] = 'a' + (to_sq & 7);
+    out_str[3] = '1' + (to_sq >> 3);
+
+    if (flags == FLAG_PROMOTION_KNIGHT) {
+        out_str[4] = 'n';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_BISHOP) {
+        out_str[4] = 'b';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_ROOK) {
+        out_str[4] = 'r';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_QUEEN) {
+        out_str[4] = 'q';
+        out_str[5] = '\0';
+    } else {
+        out_str[4] = '\0';
+    }
+}

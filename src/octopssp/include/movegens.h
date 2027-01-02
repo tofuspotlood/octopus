@@ -208,6 +208,19 @@ static inline void octopssp_prep_stage2_movegens_white(move_picker_t* picker, bo
         octopssp_update_attack_bitboards_black(brd);
     }
     octopus_board_update_pins(brd, COLOR_WHITE);
+
+    /* Compute active checkers attacking White King */
+    bitboard_t king_bb = brd->king_white;
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        brd->checkers = (pawn_attacks_white[king_sq] & brd->pawns_black) |
+                        (knight_attacks[king_sq] & brd->knights_black) |
+                        (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black)) |
+                        (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
+    } else {
+        brd->checkers = 0ULL;
+    }
+
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -284,6 +297,19 @@ static inline void octopssp_prep_stage2_movegens_black(move_picker_t* picker, bo
         octopssp_update_attack_bitboards_black(brd);
     }
     octopus_board_update_pins(brd, COLOR_BLACK);
+
+    /* Compute active checkers attacking Black King */
+    bitboard_t king_bb = brd->king_black;
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        brd->checkers = (pawn_attacks_black[king_sq] & brd->pawns_white) |
+                        (knight_attacks[king_sq] & brd->knights_white) |
+                        (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white)) |
+                        (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
+    } else {
+        brd->checkers = 0ULL;
+    }
+
     picker->stage = 2;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -360,6 +386,19 @@ static inline void octopssp_prep_stage3_movegens_white(move_picker_t* picker, bo
         octopssp_update_attack_bitboards_black(brd);
     }
     octopus_board_update_pins(brd, COLOR_WHITE);
+
+    /* Compute active checkers attacking White King */
+    bitboard_t king_bb = brd->king_white;
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        brd->checkers = (pawn_attacks_white[king_sq] & brd->pawns_black) |
+                        (knight_attacks[king_sq] & brd->knights_black) |
+                        (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black)) |
+                        (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
+    } else {
+        brd->checkers = 0ULL;
+    }
+
     picker->stage = 3;
     picker->froms = 0ULL;
     picker->tos = 0ULL;
@@ -424,6 +463,19 @@ static inline void octopssp_prep_stage3_movegens_black(move_picker_t* picker, bo
         octopssp_update_attack_bitboards_black(brd);
     }
     octopus_board_update_pins(brd, COLOR_BLACK);
+
+    /* Compute active checkers attacking Black King */
+    bitboard_t king_bb = brd->king_black;
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        brd->checkers = (pawn_attacks_black[king_sq] & brd->pawns_white) |
+                        (knight_attacks[king_sq] & brd->knights_white) |
+                        (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white)) |
+                        (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
+    } else {
+        brd->checkers = 0ULL;
+    }
+
     picker->stage = 3;
     picker->froms = 0ULL;
     picker->tos = 0ULL;

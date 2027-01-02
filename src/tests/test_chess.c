@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <assert.h>
+#include <string.h>
 
 #include "chess.h"
 #include "bitboards.h"
@@ -252,6 +253,26 @@ static void test_oriented_piece_and_sq(void) {
     ASSERT_TEST(pc_empty == 0, "Empty square returns 0 piece index");
 }
 
+static void test_move_to_uci_str(void) {
+    printf("\n--- Test Suite 8: Move to UCI String Formatting Verification ---\n");
+
+    char buf[8];
+
+    /* Quiet move e2e4: SQ_E2 (12) -> SQ_E4 (28) */
+    uint16_t m1 = PACK_MOVE(SQ_E2, SQ_E4, FLAG_NORMAL);
+    octopus_move_to_uci_str(m1, buf);
+    ASSERT_TEST(strcmp(buf, "e2e4") == 0, "octopus_move_to_uci_str formats quiet move e2e4");
+
+    /* Promotion move a7a8q: SQ_A7 (48) -> SQ_A8 (56) */
+    uint16_t m2 = PACK_MOVE(SQ_A7, SQ_A8, FLAG_PROMOTION_QUEEN);
+    octopus_move_to_uci_str(m2, buf);
+    ASSERT_TEST(strcmp(buf, "a7a8q") == 0, "octopus_move_to_uci_str formats promotion move a7a8q");
+
+    /* Null move MOVE_NONE */
+    octopus_move_to_uci_str(MOVE_NONE, buf);
+    ASSERT_TEST(strcmp(buf, "0000") == 0, "octopus_move_to_uci_str formats MOVE_NONE as 0000");
+}
+
 int main(void) {
     printf("=====================================================\n");
     printf("  OctoPSSP Kernel: Layer 1 Chess Helpers Test Suite  \n");
@@ -267,6 +288,7 @@ int main(void) {
     test_state_info_init();
     test_chess_parse_fen();
     test_oriented_piece_and_sq();
+    test_move_to_uci_str();
 
     printf("\n=====================================================\n");
     printf("  Results: %d / %d tests passed (%s)\n",

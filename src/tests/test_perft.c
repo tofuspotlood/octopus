@@ -219,44 +219,9 @@ static void setup_fen(board_t* brd, state_info_t* st, const char* fen, color_t* 
     octopus_board_update_attacks(brd, COLOR_BLACK);
 }
 
-static void octopssp_prep_node_state(board_t* brd, state_info_t* st, color_t active_color) {
-    if (!brd || !st) return;
-
-    /* 1. Update pins ONLY for active side */
-    brd->pinned_pieces = 0ULL;
-    for (int i = 0; i < 64; i++) brd->pin_ray[i] = 0ULL;
-    octopus_board_update_pins(brd, active_color);
-
-    /* 2. Sync pinned_pieces and pin_ray to st frame */
-    st->pinned_pieces = brd->pinned_pieces;
-    for (int i = 0; i < 64; i++) {
-        st->pin_ray[i] = brd->pin_ray[i];
-    }
-
-    /* 3. Calculate active checkers attacking active player's King */
-    st->checkers = 0ULL;
-    bitboard_t king_bb = (active_color == COLOR_WHITE) ? brd->king_white : brd->king_black;
-    if (king_bb) {
-        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
-        if (active_color == COLOR_WHITE) {
-            st->checkers |= (pawn_attacks_white[king_sq] & brd->pawns_black);
-            st->checkers |= (knight_attacks[king_sq] & brd->knights_black);
-            st->checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black));
-            st->checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
-        } else {
-            st->checkers |= (pawn_attacks_black[king_sq] & brd->pawns_white);
-            st->checkers |= (knight_attacks[king_sq] & brd->knights_white);
-            st->checkers |= (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white));
-            st->checkers |= (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
-        }
-    }
-}
-
 /* Recursive Perft Driver with Pin & Check Legality Guard */
 static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     if (depth <= 0) return 1ULL;
-
-    octopssp_prep_node_state(brd, st, active_color);
 
     uint64_t nodes = 0ULL;
     move_picker_t picker;
@@ -266,7 +231,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 2: Tactical Moves */
         octopssp_prep_stage2_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_white(brd, move)) continue;
 
             state_info_t child_st;
             octopssp_make_move_white(brd, move, &child_st, st);
@@ -289,7 +254,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 3: Quiet Moves */
         octopssp_prep_stage3_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_white(brd, move)) continue;
 
             state_info_t child_st;
             octopssp_make_move_white(brd, move, &child_st, st);
@@ -312,7 +277,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 2: Tactical Moves */
         octopssp_prep_stage2_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_black(brd, move)) continue;
 
             state_info_t child_st;
             octopssp_make_move_black(brd, move, &child_st, st);
@@ -335,7 +300,7 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 3: Quiet Moves */
         octopssp_prep_stage3_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_black(brd, move)) continue;
 
             state_info_t child_st;
             octopssp_make_move_black(brd, move, &child_st, st);
@@ -363,7 +328,6 @@ static uint64_t perft_driver(board_t* brd, state_info_t* st, int depth, color_t 
 /* Divide-and-Conquer Perft Reporter */
 static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t active_color) {
     printf("  >>> Divide-and-Conquer Breakdown (Depth %d) <<<\n", depth);
-    octopssp_prep_node_state(brd, st, active_color);
     uint64_t total_nodes = 0ULL;
     move_picker_t picker;
     uint16_t move;
@@ -372,7 +336,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 2 */
         octopssp_prep_stage2_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_white(brd, move)) continue;
 
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
@@ -407,7 +371,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 3 */
         octopssp_prep_stage3_movegens_white(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_white(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_white(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_white(brd, move)) continue;
 
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
@@ -442,7 +406,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 2 */
         octopssp_prep_stage2_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_black(brd, move)) continue;
 
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);
@@ -477,7 +441,7 @@ static uint64_t perft_divide(board_t* brd, state_info_t* st, int depth, color_t 
         /* Stage 3 */
         octopssp_prep_stage3_movegens_black(&picker, brd, st, MOVE_NONE);
         while ((move = octopssp_get_next_move_black(&picker, brd, st)) != MOVE_NONE) {
-            if (octopssp_leaves_king_in_check_black(brd, move, st)) continue;
+            if (octopssp_leaves_king_in_check_black(brd, move)) continue;
 
             square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
             square_t to_sq   = (square_t)UNPACK_MOVE_TO(move);

@@ -70,78 +70,81 @@ LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c $(OCTOPSSP_DIR)/moves.c
 LAYER5_SRCS := $(OCTOPSSP_DIR)/nnue.c $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/literals.c
 LAYER6_SRCS := $(OCTOPSSP_DIR)/search.c
-LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_parser.c $(UCI_DIR)/uci_handlers.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c $(UCI_DIR)/uci_nnuefile.c $(UCI_DIR)/uci_time.c
+LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_parser.c $(UCI_DIR)/uci_handlers.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c $(UCI_DIR)/uci_nnuefile.c $(UCI_DIR)/uci_time.c $(OCTOPSSP_DIR)/search_root.c
 OCTOPUS_SRC := $(SRC_DIR)/octopus.c
 
 # Test Harness Source Files
-TEST_LAYER2_SRC   := $(TESTS_DIR)/test_bitboards.c
-TEST_CHESS_SRC    := $(TESTS_DIR)/test_chess.c
-TEST_PRNG_SRC     := $(TESTS_DIR)/test_prng.c
-TEST_ZOBRIST_SRC  := $(TESTS_DIR)/test_zobrist.c
-TEST_TT_SRC       := $(TESTS_DIR)/test_tt.c
-TEST_MOVEGENS_SRC := $(TESTS_DIR)/test_movegens.c
-TEST_MOVES_SRC    := $(TESTS_DIR)/test_moves.c
-TEST_PERFT_SRC    := $(TESTS_DIR)/test_perft.c
-TEST_EVAL_SRC     := $(TESTS_DIR)/test_eval.c
-TEST_SEARCH_SRC   := $(TESTS_DIR)/test_search.c
-TEST_UCI_SRC      := $(TESTS_DIR)/test_uci.c
-TEST_UCI_TIME_SRC := $(TESTS_DIR)/test_uci_time.c
+TEST_LAYER2_SRC     := $(TESTS_DIR)/test_bitboards.c
+TEST_CHESS_SRC      := $(TESTS_DIR)/test_chess.c
+TEST_PRNG_SRC       := $(TESTS_DIR)/test_prng.c
+TEST_ZOBRIST_SRC    := $(TESTS_DIR)/test_zobrist.c
+TEST_TT_SRC         := $(TESTS_DIR)/test_tt.c
+TEST_MOVEGENS_SRC   := $(TESTS_DIR)/test_movegens.c
+TEST_MOVES_SRC      := $(TESTS_DIR)/test_moves.c
+TEST_PERFT_SRC      := $(TESTS_DIR)/test_perft.c
+TEST_EVAL_SRC       := $(TESTS_DIR)/test_eval.c
+TEST_SEARCH_SRC     := $(TESTS_DIR)/test_search.c
+TEST_UCI_SRC        := $(TESTS_DIR)/test_uci.c
+TEST_UCI_TIME_SRC   := $(TESTS_DIR)/test_uci_time.c
+TEST_UCI_SEARCH_SRC := $(TESTS_DIR)/test_uci_search.c
 
 # Offline Tooling Source Files
 TOOLS_ZHUNT_SRC   := $(TOOLS_DIR)/zobrist_seed_hunter.c
 TOOLS_ZN6CHK_SRC  := $(TOOLS_DIR)/zobrist_n6_cycle.c
 
 # Object Files
-LAYER2_OBJS   := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
-TT_OBJ        := $(BUILD_DIR)/octopssp/tt.o
-QTT_OBJ       := $(BUILD_DIR)/octopssp/qtt.o
-LAYER3_OBJS   := $(TT_OBJ) $(QTT_OBJ)
-MOVEGENS_OBJ  := $(BUILD_DIR)/octopssp/movegens.o
-MOVES_OBJ     := $(BUILD_DIR)/octopssp/moves.o
-LAYER4_OBJS   := $(MOVEGENS_OBJ) $(MOVES_OBJ)
-NNUE_OBJ      := $(BUILD_DIR)/octopssp/nnue.o
-EVAL_OBJ      := $(BUILD_DIR)/octopssp/eval.o
-LITERALS_OBJ  := $(BUILD_DIR)/literals.o
-LAYER5_OBJS   := $(NNUE_OBJ) $(EVAL_OBJ) $(LITERALS_OBJ)
-SEARCH_OBJ    := $(BUILD_DIR)/octopssp/search.o
-LAYER6_OBJS   := $(SEARCH_OBJ)
-LAYER7_OBJS   := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_parser.o $(BUILD_DIR)/uci/uci_handlers.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o $(BUILD_DIR)/uci/uci_nnuefile.o $(BUILD_DIR)/uci/uci_time.o
-OCTOPUS_OBJ   := $(BUILD_DIR)/octopus.o
+LAYER2_OBJS     := $(BUILD_DIR)/octopssp/bitboards.o $(BUILD_DIR)/chess.o $(BUILD_DIR)/prng.o $(BUILD_DIR)/octopssp/zobrist.o
+TT_OBJ          := $(BUILD_DIR)/octopssp/tt.o
+QTT_OBJ         := $(BUILD_DIR)/octopssp/qtt.o
+LAYER3_OBJS     := $(TT_OBJ) $(QTT_OBJ)
+MOVEGENS_OBJ    := $(BUILD_DIR)/octopssp/movegens.o
+MOVES_OBJ       := $(BUILD_DIR)/octopssp/moves.o
+LAYER4_OBJS     := $(MOVEGENS_OBJ) $(MOVES_OBJ)
+NNUE_OBJ        := $(BUILD_DIR)/octopssp/nnue.o
+EVAL_OBJ        := $(BUILD_DIR)/octopssp/eval.o
+LITERALS_OBJ    := $(BUILD_DIR)/literals.o
+LAYER5_OBJS     := $(NNUE_OBJ) $(EVAL_OBJ) $(LITERALS_OBJ)
+SEARCH_OBJ      := $(BUILD_DIR)/octopssp/search.o
+LAYER6_OBJS     := $(SEARCH_OBJ)
+LAYER7_OBJS     := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_parser.o $(BUILD_DIR)/uci/uci_handlers.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o $(BUILD_DIR)/uci/uci_nnuefile.o $(BUILD_DIR)/uci/uci_time.o $(BUILD_DIR)/octopssp/search_root.o
+OCTOPUS_OBJ     := $(BUILD_DIR)/octopus.o
 
-TEST_LAYER2_OBJ   := $(BUILD_DIR)/tests/test_bitboards.o
-TEST_CHESS_OBJ    := $(BUILD_DIR)/tests/test_chess.o
-TEST_PRNG_OBJ     := $(BUILD_DIR)/tests/test_prng.o
-TEST_ZOBRIST_OBJ  := $(BUILD_DIR)/tests/test_zobrist.o
-TEST_TT_OBJ       := $(BUILD_DIR)/tests/test_tt.o
-TEST_MOVEGENS_OBJ := $(BUILD_DIR)/tests/test_movegens.o
-TEST_MOVES_OBJ    := $(BUILD_DIR)/tests/test_moves.o
-TEST_PERFT_OBJ    := $(BUILD_DIR)/tests/test_perft.o
-TEST_EVAL_OBJ     := $(BUILD_DIR)/tests/test_eval.o
-TEST_SEARCH_OBJ   := $(BUILD_DIR)/tests/test_search.o
-TEST_UCI_OBJ      := $(BUILD_DIR)/tests/test_uci.o
-TEST_UCI_TIME_OBJ := $(BUILD_DIR)/tests/test_uci_time.o
+TEST_LAYER2_OBJ     := $(BUILD_DIR)/tests/test_bitboards.o
+TEST_CHESS_OBJ      := $(BUILD_DIR)/tests/test_chess.o
+TEST_PRNG_OBJ       := $(BUILD_DIR)/tests/test_prng.o
+TEST_ZOBRIST_OBJ    := $(BUILD_DIR)/tests/test_zobrist.o
+TEST_TT_OBJ         := $(BUILD_DIR)/tests/test_tt.o
+TEST_MOVEGENS_OBJ   := $(BUILD_DIR)/tests/test_movegens.o
+TEST_MOVES_OBJ      := $(BUILD_DIR)/tests/test_moves.o
+TEST_PERFT_OBJ      := $(BUILD_DIR)/tests/test_perft.o
+TEST_EVAL_OBJ       := $(BUILD_DIR)/tests/test_eval.o
+TEST_SEARCH_OBJ     := $(BUILD_DIR)/tests/test_search.o
+TEST_UCI_OBJ        := $(BUILD_DIR)/tests/test_uci.o
+TEST_UCI_TIME_OBJ   := $(BUILD_DIR)/tests/test_uci_time.o
+TEST_UCI_SEARCH_OBJ := $(BUILD_DIR)/tests/test_uci_search.o
 
-TOOLS_ZHUNT_OBJ   := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
-TOOLS_ZN6CHK_OBJ  := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
+TOOLS_ZHUNT_OBJ     := $(BUILD_DIR)/tools/zobrist_seed_hunter.o
+TOOLS_ZN6CHK_OBJ    := $(BUILD_DIR)/tools/zobrist_n6_cycle.o
 
 # Output Binaries
-OCTOPUS_BIN       := $(BIN_DIR)/octopus
+OCTOPUS_BIN         := $(BIN_DIR)/octopus
 
-TEST_LAYER2_BIN   := $(BIN_DIR)/test_bitboards
-TEST_CHESS_BIN    := $(BIN_DIR)/test_chess
-TEST_PRNG_BIN     := $(BIN_DIR)/test_prng
-TEST_ZOBRIST_BIN  := $(BIN_DIR)/test_zobrist
-TEST_TT_BIN       := $(BIN_DIR)/test_tt
-TEST_MOVEGENS_BIN := $(BIN_DIR)/test_movegens
-TEST_MOVES_BIN    := $(BIN_DIR)/test_moves
-TEST_PERFT_BIN    := $(BIN_DIR)/test_perft
-TEST_EVAL_BIN     := $(BIN_DIR)/test_eval
-TEST_SEARCH_BIN   := $(BIN_DIR)/test_search
-TEST_UCI_BIN      := $(BIN_DIR)/test_uci
-TEST_UCI_TIME_BIN := $(BIN_DIR)/test_uci_time
+TEST_LAYER2_BIN     := $(BIN_DIR)/test_bitboards
+TEST_CHESS_BIN      := $(BIN_DIR)/test_chess
+TEST_PRNG_BIN       := $(BIN_DIR)/test_prng
+TEST_ZOBRIST_BIN    := $(BIN_DIR)/test_zobrist
+TEST_TT_BIN         := $(BIN_DIR)/test_tt
+TEST_MOVEGENS_BIN   := $(BIN_DIR)/test_movegens
+TEST_MOVES_BIN      := $(BIN_DIR)/test_moves
+TEST_PERFT_BIN      := $(BIN_DIR)/test_perft
+TEST_EVAL_BIN       := $(BIN_DIR)/test_eval
+TEST_SEARCH_BIN     := $(BIN_DIR)/test_search
+TEST_UCI_BIN        := $(BIN_DIR)/test_uci
+TEST_UCI_TIME_BIN   := $(BIN_DIR)/test_uci_time
+TEST_UCI_SEARCH_BIN := $(BIN_DIR)/test_uci_search
 
-TOOLS_ZHUNT_BIN   := $(BIN_DIR)/zobrist_seed_hunter
-TOOLS_ZN6CHK_BIN  := $(BIN_DIR)/zobrist_n6_cycle
+TOOLS_ZHUNT_BIN     := $(BIN_DIR)/zobrist_seed_hunter
+TOOLS_ZN6CHK_BIN    := $(BIN_DIR)/zobrist_n6_cycle
 
 .PHONY: all engine test test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7 tools clean dirs check_templates dist-prepare build-log
 
@@ -189,7 +192,7 @@ $(TEST_ZOBRIST_BIN): $(BUILD_DIR)/octopssp/zobrist.o $(BUILD_DIR)/prng.o $(TEST_
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 # Link Layer 3 test binary
-$(TEST_TT_BIN): $(LAYER3_OBJS) $(TEST_TT_OBJ)
+$(TEST_TT_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(TEST_TT_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -225,6 +228,10 @@ $(TEST_UCI_TIME_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
+$(TEST_UCI_SEARCH_BIN): $(LAYER2_OBJS) $(LAYER3_OBJS) $(LAYER4_OBJS) $(LAYER5_OBJS) $(LAYER6_OBJS) $(LAYER7_OBJS) $(TEST_UCI_SEARCH_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
 # Support tool binaries
 $(TOOLS_ZHUNT_BIN): $(TOOLS_ZHUNT_OBJ)
 	@mkdir -p $(BIN_DIR)
@@ -251,6 +258,7 @@ test: test_layer2 test_layer3 test_layer4 test_layer5 test_layer6 test_layer7
 	@./$(TEST_SEARCH_BIN)
 	@./$(TEST_UCI_BIN)
 	@./$(TEST_UCI_TIME_BIN)
+	@./$(TEST_UCI_SEARCH_BIN)
 
 # Target: Build Layer 2 test binaries (compilation only)
 test_layer2: dirs $(TEST_LAYER2_BIN) $(TEST_CHESS_BIN) $(TEST_PRNG_BIN) $(TEST_ZOBRIST_BIN)
@@ -268,7 +276,7 @@ test_layer5: dirs $(TEST_EVAL_BIN)
 test_layer6: dirs $(TEST_SEARCH_BIN)
 
 # Target: Build Layer 7 test binary (compilation only)
-test_layer7: dirs $(TEST_UCI_BIN) $(TEST_UCI_TIME_BIN)
+test_layer7: dirs $(TEST_UCI_BIN) $(TEST_UCI_TIME_BIN) $(TEST_UCI_SEARCH_BIN)
 
 # Target: Build support tool binaries (compilation only)
 tools: dirs $(TOOLS_ZHUNT_BIN) $(TOOLS_ZN6CHK_BIN)

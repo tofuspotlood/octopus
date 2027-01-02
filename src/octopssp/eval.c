@@ -93,24 +93,16 @@ bool octopssp_eval_verify_accuracy(void) {
 /* Instantiation 1: White Player Perspective (octopssp_eval_position_white) */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
-#define PLAYER_COLOR_VAL COLOR_WHITE
-#define OPPONENT_COLOR_VAL COLOR_BLACK
 #include "eval_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
-#undef PLAYER_COLOR_VAL
-#undef OPPONENT_COLOR_VAL
 
 /* Instantiation 2: Black Player Perspective (octopssp_eval_position_black) */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
-#define PLAYER_COLOR_VAL COLOR_BLACK
-#define OPPONENT_COLOR_VAL COLOR_WHITE
 #include "eval_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
-#undef PLAYER_COLOR_VAL
-#undef OPPONENT_COLOR_VAL
 
 int16_t octopssp_eval_position_side(const board_t* brd, state_info_t* st, color_t side_to_move) {
     if (side_to_move == COLOR_BLACK) {

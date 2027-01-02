@@ -10,13 +10,15 @@ PLAYER(octopssp_prep_stage3_movegens)(&picker, brd, st, tt_move);
 while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     if (move == tt_move) continue;
 
+    if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
+
     state_info_t next_st;
     octopssp_state_init(&next_st);
     next_st.previous = st;
 
     /* Late Move Reduction (LMR) Calculation */
     int reduction = 0;
-    if (legal_searched >= 3 && depth >= 3 && st->checkers == 0ULL) {
+    if (legal_searched >= 3 && depth >= 3 && brd->checkers == 0ULL) {
         uint8_t from_sq = UNPACK_MOVE_FROM(move);
         uint8_t to_sq = UNPACK_MOVE_TO(move);
         int hist_val = ss->history[PLAYER_COLOR_INDEX][from_sq][to_sq];

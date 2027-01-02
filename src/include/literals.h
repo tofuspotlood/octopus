@@ -65,6 +65,8 @@ typedef enum {
     STR_UCI_STOP_ABORT,
     STR_UCI_GO_PERFT_START,
     STR_UCI_GO_EVAL_START,
+    STR_UCI_INFO_LINE,
+    STR_UCI_BESTMOVE,
 
     /* UCI Options Definitions */
     STR_OPTION_HASH,

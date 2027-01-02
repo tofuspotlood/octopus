@@ -30,6 +30,8 @@ uint16_t move = MOVE_NONE;
 PLAYER(octopssp_prep_stage2_movegens)(&picker, brd, st, MOVE_NONE);
 
 while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
+    if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
+
     state_info_t next_st;
     octopssp_state_init(&next_st);
     next_st.previous = st;

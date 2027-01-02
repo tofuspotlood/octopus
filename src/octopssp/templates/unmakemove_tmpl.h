@@ -128,32 +128,31 @@ void PLAYER(octopssp_unmake_move)(board_t* brd, uint16_t move, const state_info_
         brd->a8h1_pieces ^= a8h1_lomask[from_sq] ^ a8h1_lomask[to_sq];
     }
 
-    /* 6. Attack Bitboard & Pin Synchronization for Restored Board State */
-    if (st && st->attacks_dirty) {
-        brd->pawns_attacks_white   = st->saved_pawns_attacks_white;
-        brd->knights_attacks_white = st->saved_knights_attacks_white;
-        brd->bishops_attacks_white = st->saved_bishops_attacks_white;
-        brd->rooks_attacks_white   = st->saved_rooks_attacks_white;
-        brd->queens_attacks_white  = st->saved_queens_attacks_white;
-        brd->king_attacks_white    = st->saved_king_attacks_white;
-        brd->all_attacks_white     = st->saved_all_attacks_white;
+    /* 6. Attack Bitboard, Pin & Checker Synchronization for Restored Board State */
+    octopssp_update_attack_bitboards_white(brd);
+    octopssp_update_attack_bitboards_black(brd);
 
-        brd->pawns_attacks_black   = st->saved_pawns_attacks_black;
-        brd->knights_attacks_black = st->saved_knights_attacks_black;
-        brd->bishops_attacks_black = st->saved_bishops_attacks_black;
-        brd->rooks_attacks_black   = st->saved_rooks_attacks_black;
-        brd->queens_attacks_black  = st->saved_queens_attacks_black;
-        brd->king_attacks_black    = st->saved_king_attacks_black;
-        brd->all_attacks_black     = st->saved_all_attacks_black;
-    } else {
-        octopssp_update_attack_bitboards_white(brd);
-        octopssp_update_attack_bitboards_black(brd);
+    brd->pinned_pieces = 0ULL;
+    for (int s = 0; s < 64; s++) {
+        brd->pin_ray[s] = 0ULL;
     }
+    octopus_board_update_pins(brd, PLAYER_COLOR_VAL);
 
-    if (st) {
-        brd->pinned_pieces = st->pinned_pieces;
-        for (int s = 0; s < 64; s++) {
-            brd->pin_ray[s] = st->pin_ray[s];
+    bitboard_t king_bb = brd->PLAYER(king);
+    if (king_bb) {
+        square_t king_sq = (square_t)octopssp_tzcnt_u64(king_bb);
+        if (PLAYER_COLOR_VAL == COLOR_WHITE) {
+            brd->checkers = (pawn_attacks_white[king_sq] & brd->pawns_black) |
+                            (knight_attacks[king_sq] & brd->knights_black) |
+                            (bishop_attacks(king_sq, brd) & (brd->bishops_black | brd->queens_black)) |
+                            (rook_attacks(king_sq, brd) & (brd->rooks_black | brd->queens_black));
+        } else {
+            brd->checkers = (pawn_attacks_black[king_sq] & brd->pawns_white) |
+                            (knight_attacks[king_sq] & brd->knights_white) |
+                            (bishop_attacks(king_sq, brd) & (brd->bishops_white | brd->queens_white)) |
+                            (rook_attacks(king_sq, brd) & (brd->rooks_white | brd->queens_white));
         }
+    } else {
+        brd->checkers = 0ULL;
     }
 }

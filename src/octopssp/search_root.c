@@ -1,0 +1,166 @@
+/* =========================================================================
+ * src/octopssp/search_root.c - Layer 7-b: Root Engine & PV Stash Implementation
+ * Project: Octopus Ecosystem / OctoPSSP Search Kernel
+ * Standard: C11 (-std=c11)
+ * ========================================================================= */
+
+#include "search_root.h"
+#include "search.h"
+#include "uci_time.h"
+#include "uci_position.h"
+#include "uci.h"
+#include "literals.h"
+#include "chess.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdatomic.h>
+#include <pthread.h>
+
+static uint16_t g_completed_root_pv[MAX_SEARCH_DEPTH];
+static uint8_t  g_completed_root_pv_len = 0;
+static pthread_t g_search_thread;
+static atomic_bool g_search_active = false;
+static uci_go_params_t g_async_go_params;
+
+
+
+uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_params_t* params) {
+    if (!brd || !st) return MOVE_NONE;
+
+    /* Pre-condition invariant check */
+    octopus_board_check(brd);
+
+    search_stack_t ss;
+    octopssp_search_stack_init(&ss);
+
+    g_completed_root_pv_len = 0;
+    g_completed_root_pv[0] = MOVE_NONE;
+
+    int max_target_depth = (params && params->depth > 0) ? params->depth : MAX_SEARCH_DEPTH;
+    int16_t gamma = 0;
+
+    /* Determine side to move: prefer explicit active_color from UCI gateway if available */
+    color_t active_color = COLOR_WHITE;
+    uci_state_t* state = octopus_uci_get_state();
+    if (state) {
+        active_color = state->active_color;
+    } else {
+        active_color = (st->game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
+    }
+
+    for (int depth = 1; depth <= max_target_depth; depth++) {
+        if (uci_should_stop(&g_time_control, ss.stats.nodes)) break;
+
+        int16_t upper_bound = SCORE_INFINITE;
+        int16_t lower_bound = -SCORE_INFINITE;
+        int16_t g = gamma;
+
+        while (lower_bound < upper_bound) {
+            int16_t beta = (g == lower_bound) ? g + 1 : g;
+            int16_t score = (active_color == COLOR_WHITE)
+                ? octopssp_mtd_search_white(brd, st, &ss, beta, depth)
+                : octopssp_mtd_search_black(brd, st, &ss, beta, depth);
+
+            if (atomic_load(&g_time_control.stop_flag)) break;
+
+            if (score < beta) {
+                upper_bound = score;
+            } else {
+                lower_bound = score;
+            }
+            g = score;
+
+            if (uci_should_stop(&g_time_control, ss.stats.nodes)) break;
+        }
+
+        if (atomic_load(&g_time_control.stop_flag)) break;
+
+        gamma = g;
+
+        /* Checkpoint completed PV */
+        g_completed_root_pv_len = ss.pv_length[0];
+        if (g_completed_root_pv_len > 0) {
+            memcpy(g_completed_root_pv, ss.pv_table[0], g_completed_root_pv_len * sizeof(uint16_t));
+        }
+
+        /* Formulate UCI info stream */
+        int64_t elapsed_ms = uci_time_get_current_ms() - g_time_control.start_time_ms;
+        if (elapsed_ms <= 0) elapsed_ms = 1;
+        uint64_t total_nodes = ss.stats.nodes + ss.stats.qnodes;
+        uint64_t nps = (total_nodes * 1000ULL) / (uint64_t)elapsed_ms;
+
+        char pv_buf[1024] = {0};
+        char move_buf[8] = {0};
+        size_t offset = 0;
+        for (int i = 0; i < g_completed_root_pv_len; i++) {
+            octopus_move_to_uci_str(g_completed_root_pv[i], move_buf);
+            size_t len = strlen(move_buf);
+            if (offset + len + 2 < sizeof(pv_buf)) {
+                if (i > 0) {
+                    pv_buf[offset++] = ' ';
+                }
+                strcpy(&pv_buf[offset], move_buf);
+                offset += len;
+            }
+        }
+
+        literals_print_str_fmt(STR_UCI_INFO_LINE, depth, (int)gamma, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+
+        /* Soft time limit termination check */
+        if (g_time_control.soft_limit_ms != INT64_MAX && elapsed_ms >= g_time_control.soft_limit_ms) {
+            break;
+        }
+    }
+
+    return (g_completed_root_pv_len > 0) ? g_completed_root_pv[0] : MOVE_NONE;
+}
+
+static void* search_worker_thread_func(void* arg) {
+    (void)arg;
+    uci_state_t* state = octopus_uci_get_state();
+
+    uint16_t best_move = octopssp_search_root(&state->current_board, &state->current_state, &g_async_go_params);
+
+    char move_buf[8] = {0};
+    octopus_move_to_uci_str(best_move, move_buf);
+    literals_print_str_fmt(STR_UCI_BESTMOVE, move_buf);
+
+    state->is_searching = false;
+    atomic_store(&g_search_active, false);
+    return NULL;
+}
+
+void octopssp_search_start_async(const uci_go_params_t* params) {
+    if (atomic_load(&g_search_active)) {
+        octopssp_search_stop_async();
+    }
+
+    if (params) {
+        g_async_go_params = *params;
+    } else {
+        memset(&g_async_go_params, 0, sizeof(g_async_go_params));
+    }
+
+    uci_state_t* state = octopus_uci_get_state();
+    state->is_searching = true;
+    atomic_store(&g_search_active, true);
+
+    int res = pthread_create(&g_search_thread, NULL, search_worker_thread_func, NULL);
+    if (res != 0) {
+        state->is_searching = false;
+        atomic_store(&g_search_active, false);
+    }
+}
+
+void octopssp_search_stop_async(void) {
+    if (!atomic_load(&g_search_active)) return;
+
+    atomic_store(&g_time_control.stop_flag, true);
+    pthread_join(g_search_thread, NULL);
+    atomic_store(&g_search_active, false);
+}
+
+bool octopssp_search_is_active(void) {
+    return atomic_load(&g_search_active);
+}

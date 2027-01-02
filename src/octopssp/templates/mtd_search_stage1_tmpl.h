@@ -70,7 +70,7 @@ if (tt_hit) {
 
 /* 4. Null-Move Pruning (NMP) */
 bitboard non_pawns = brd->PLAYER(knights) | brd->PLAYER(bishops) | brd->PLAYER(rooks) | brd->PLAYER(queens);
-if (depth >= 3 && st->checkers == 0ULL && static_eval >= beta && non_pawns != 0ULL && st->plies_from_null > 0) {
+if (depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0ULL && st->plies_from_null > 0) {
     int reduction = 3 + (depth / 6);
     state_info_t null_st;
     octopssp_state_init(&null_st);
@@ -80,8 +80,6 @@ if (depth >= 3 && st->checkers == 0ULL && static_eval >= beta && non_pawns != 0U
     null_st.game_ply = st->game_ply + 1;
     null_st.plies_from_null = 0;
     null_st.castling_rights = st->castling_rights;
-    null_st.checkers = 0ULL;
-    null_st.pinned_pieces = st->pinned_pieces;
 
     ss->ply = curr_ply + 1;
     int16_t null_score = -OPPONENT(octopssp_mtd_search)(brd, &null_st, ss, -(beta - 1), depth - 1 - reduction);
@@ -101,33 +99,35 @@ uint16_t best_move = MOVE_NONE;
 
 /* 6. Stage 1 Execution: Search Primary Hash Candidate Move */
 if (tt_move != MOVE_NONE) {
-    state_info_t next_st;
-    octopssp_state_init(&next_st);
-    next_st.previous = st;
+    if (!PLAYER(octopssp_leaves_king_in_check)(brd, tt_move)) {
+        state_info_t next_st;
+        octopssp_state_init(&next_st);
+        next_st.previous = st;
 
-    PLAYER(octopssp_make_move)(brd, tt_move, &next_st, st);
-    ss->ply = curr_ply + 1;
-    int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
-    ss->ply = curr_ply;
-    PLAYER(octopssp_unmake_move)(brd, tt_move, &next_st);
+        PLAYER(octopssp_make_move)(brd, tt_move, &next_st, st);
+        ss->ply = curr_ply + 1;
+        int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
+        ss->ply = curr_ply;
+        PLAYER(octopssp_unmake_move)(brd, tt_move, &next_st);
 
-    legal_searched++;
-    best_score = score;
-    best_move = tt_move;
+        legal_searched++;
+        best_score = score;
+        best_move = tt_move;
 
-    /* Triangular PV Update for Stage 1 Move */
-    ss->pv_table[curr_ply][0] = tt_move;
-    if (ss->pv_length[curr_ply + 1] > 0) {
-        memcpy(&ss->pv_table[curr_ply][1], &ss->pv_table[curr_ply + 1][0],
-               ss->pv_length[curr_ply + 1] * sizeof(uint16_t));
-    }
-    ss->pv_length[curr_ply] = ss->pv_length[curr_ply + 1] + 1;
+        /* Triangular PV Update for Stage 1 Move */
+        ss->pv_table[curr_ply][0] = tt_move;
+        if (ss->pv_length[curr_ply + 1] > 0) {
+            memcpy(&ss->pv_table[curr_ply][1], &ss->pv_table[curr_ply + 1][0],
+                   ss->pv_length[curr_ply + 1] * sizeof(uint16_t));
+        }
+        ss->pv_length[curr_ply] = ss->pv_length[curr_ply + 1] + 1;
 
-    if (score >= beta) {
-        ss->stats.stage1_cutoffs++;
-        PLAYER(octopssp_tt_write)(
-            st->zobrist, tt_move, score, static_eval, (int8_t)depth, BOUND_LOWER, tt_generation
-        );
-        return score;
+        if (score >= beta) {
+            ss->stats.stage1_cutoffs++;
+            PLAYER(octopssp_tt_write)(
+                st->zobrist, tt_move, score, static_eval, (int8_t)depth, BOUND_LOWER, tt_generation
+            );
+            return score;
+        }
     }
 }

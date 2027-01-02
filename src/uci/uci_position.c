@@ -25,7 +25,7 @@ void octopus_uci_cmd_position(const char* args_str) {
     uci_state_t* state = octopus_uci_get_state();
     if (!state) return;
 
-    /* Make writable local copy of args_str to guarantee const-safety and prevent SIGSEGV on string literals */
+    /* Make writable local copy of args_str to guarantee const-safety */
     char args_copy[2048];
     strncpy(args_copy, args_str, sizeof(args_copy) - 1);
     args_copy[sizeof(args_copy) - 1] = '\0';
@@ -54,10 +54,12 @@ void octopus_uci_cmd_position(const char* args_str) {
 
     if (strstr(position_head, "startpos")) {
         octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &state->current_board, &state->current_state);
+        state->active_color = COLOR_WHITE;
     } else if (strstr(position_head, "fen")) {
         char* fen_pos = strstr(position_head, "fen");
         if (fen_pos) {
             octopus_set_board_fen(fen_pos + 4, &state->current_board, &state->current_state);
+            state->active_color = (state->current_state.game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
         }
     } else {
         octopus_uci_print_unknown_param(trimmed);
@@ -82,7 +84,7 @@ void octopus_uci_cmd_position(const char* args_str) {
                     square_t from_sq = (square_t)(from_r * 8 + from_f);
                     square_t to_sq   = (square_t)(to_r * 8 + to_f);
 
-                    color_t side = (state->current_state.game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
+                    color_t side = state->active_color;
                     bitboard_t from_mask = 1ULL << from_sq;
                     piece_type_t pc = PIECE_TYPE_NONE;
 
@@ -120,6 +122,7 @@ void octopus_uci_cmd_position(const char* args_str) {
                     }
 
                     state->current_state.game_ply++;
+                    state->active_color = (state->active_color == COLOR_WHITE) ? COLOR_BLACK : COLOR_WHITE;
                     uint64_t zob = octopus_zobrist_calculate(&state->current_board, &state->current_state);
                     state->current_board.zobrist = zob;
                     state->current_state.zobrist = zob;
