@@ -39,6 +39,7 @@ typedef struct {
     uint64_t stage1_cutoffs;  /* Beta cutoffs caused by TT/Hash move */
     uint64_t stage2_cutoffs;  /* Beta cutoffs caused by Tactical Captures */
     uint64_t stage3_cutoffs;  /* Beta cutoffs caused by Quiet Moves */
+    int      seldepth;        /* Maximum selective search depth reached (in plies) */
 } search_stats_t;
 
 typedef struct {
@@ -84,6 +85,7 @@ static inline void octopssp_search_stack_init(search_stack_t* ss) {
     ss->stats.stage1_cutoffs = 0ULL;
     ss->stats.stage2_cutoffs = 0ULL;
     ss->stats.stage3_cutoffs = 0ULL;
+    ss->stats.seldepth = 0;
 }
 
 #endif /* OCTOPSSP_SEARCH_H */

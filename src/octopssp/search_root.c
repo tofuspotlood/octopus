@@ -9,6 +9,7 @@
 #include "uci_time.h"
 #include "uci_position.h"
 #include "uci.h"
+#include "uci_nnuefile.h"
 #include "literals.h"
 #include "chess.h"
 #include <stdio.h>
@@ -23,7 +24,52 @@ static pthread_t g_search_thread;
 static atomic_bool g_search_active = false;
 static uci_go_params_t g_async_go_params;
 
+/* Normalizes internal NNUE score units to calibrated UCI centipawns */
+static inline int uci_normalize_cp(int16_t internal_score) {
+    int pawn_val = octopus_nnuefile_get_pawn_value();
+    if (pawn_val <= 0) {
+        pawn_val = OCTOPUS_DEFAULT_PAWN_VALUE;
+    }
+    int s = (int)internal_score;
+    int half = pawn_val / 2;
+    return (s >= 0)
+        ? (s * 100 + half) / pawn_val
+        : (s * 100 - half) / pawn_val;
+}
 
+/* Converts packed 16-bit move_t into standard UCI coordinate notation string (e.g., "e2e4", "a7a8q") */
+static void move_to_uci_str(uint16_t move, char* out_str) {
+    if (!out_str) return;
+    if (move == MOVE_NONE) {
+        strcpy(out_str, "0000");
+        return;
+    }
+
+    uint8_t from_sq = UNPACK_MOVE_FROM(move);
+    uint8_t to_sq   = UNPACK_MOVE_TO(move);
+    uint8_t flags   = UNPACK_MOVE_FLAGS(move);
+
+    out_str[0] = 'a' + (from_sq & 7);
+    out_str[1] = '1' + (from_sq >> 3);
+    out_str[2] = 'a' + (to_sq & 7);
+    out_str[3] = '1' + (to_sq >> 3);
+
+    if (flags == FLAG_PROMOTION_KNIGHT) {
+        out_str[4] = 'n';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_BISHOP) {
+        out_str[4] = 'b';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_ROOK) {
+        out_str[4] = 'r';
+        out_str[5] = '\0';
+    } else if (flags == FLAG_PROMOTION_QUEEN) {
+        out_str[4] = 'q';
+        out_str[5] = '\0';
+    } else {
+        out_str[4] = '\0';
+    }
+}
 
 uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_params_t* params) {
     if (!brd || !st) return MOVE_NONE;
@@ -51,6 +97,8 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
 
     for (int depth = 1; depth <= max_target_depth; depth++) {
         if (uci_should_stop(&g_time_control, ss.stats.nodes)) break;
+
+        ss.stats.seldepth = 0;
 
         int16_t upper_bound = SCORE_INFINITE;
         int16_t lower_bound = -SCORE_INFINITE;
@@ -94,7 +142,7 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         char move_buf[8] = {0};
         size_t offset = 0;
         for (int i = 0; i < g_completed_root_pv_len; i++) {
-            octopus_move_to_uci_str(g_completed_root_pv[i], move_buf);
+            move_to_uci_str(g_completed_root_pv[i], move_buf);
             size_t len = strlen(move_buf);
             if (offset + len + 2 < sizeof(pv_buf)) {
                 if (i > 0) {
@@ -105,7 +153,19 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             }
         }
 
-        literals_print_str_fmt(STR_UCI_INFO_LINE, depth, (int)gamma, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+        int abs_gamma = (gamma < 0) ? -(int)gamma : (int)gamma;
+        if (abs_gamma >= SCORE_MATE - MAX_SEARCH_DEPTH) {
+            int plies_to_mate = SCORE_MATE - abs_gamma;
+            int moves_to_mate = (plies_to_mate + 1) / 2;
+            if (moves_to_mate < 1) {
+                moves_to_mate = 1;
+            }
+            int mate_val = (gamma < 0) ? -moves_to_mate : moves_to_mate;
+            literals_print_str_fmt(STR_UCI_INFO_MATE_LINE, depth, ss.stats.seldepth, mate_val, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+        } else {
+            int cp_score = uci_normalize_cp(gamma);
+            literals_print_str_fmt(STR_UCI_INFO_LINE, depth, ss.stats.seldepth, cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+        }
 
         /* Soft time limit termination check */
         if (g_time_control.soft_limit_ms != INT64_MAX && elapsed_ms >= g_time_control.soft_limit_ms) {
@@ -123,7 +183,7 @@ static void* search_worker_thread_func(void* arg) {
     uint16_t best_move = octopssp_search_root(&state->current_board, &state->current_state, &g_async_go_params);
 
     char move_buf[8] = {0};
-    octopus_move_to_uci_str(best_move, move_buf);
+    move_to_uci_str(best_move, move_buf);
     literals_print_str_fmt(STR_UCI_BESTMOVE, move_buf);
 
     state->is_searching = false;

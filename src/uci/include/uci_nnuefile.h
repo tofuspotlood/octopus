@@ -9,6 +9,9 @@
 
 #include <stdbool.h>
 
+/* Default fallback 1-pawn value in internal NNUE score units */
+#define OCTOPUS_DEFAULT_PAWN_VALUE 360
+
 /**
  * Loads, verifies, and transactionally updates the active NNUE weight set.
  *
@@ -29,5 +32,11 @@ bool octopus_nnuefile_load(const char* filepath, bool is_uci);
  * @return true if weights (either external or baseline) are ready for evaluation.
  */
 bool octopus_nnuefile_init_startup(const char* cli_weights_path);
+
+/**
+ * Returns the calibrated NNUE 1-pawn value in internal score units
+ * used to normalize UCI centipawn output.
+ */
+int octopus_nnuefile_get_pawn_value(void);
 
 #endif /* OCTOPUS_UCI_NNUEFILE_H */

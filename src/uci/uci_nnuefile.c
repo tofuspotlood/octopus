@@ -19,6 +19,79 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stdatomic.h>
+
+static atomic_int g_uci_nnue_pawn_value = OCTOPUS_DEFAULT_PAWN_VALUE;
+
+int octopus_nnuefile_get_pawn_value(void) {
+    return atomic_load(&g_uci_nnue_pawn_value);
+}
+
+static void octopus_nnuefile_calibrate_pawn_value(void) {
+    static const char* const startpos_fen =
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    static const char* const white_minus_pawn_fens[8] = {
+        "rnbqkbnr/pppppppp/8/8/8/8/1PPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/P1PPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PP1PPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPP1PPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPP1PP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPP1P/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPP1/RNBQKBNR w KQkq - 0 1"
+    };
+
+    static const char* const black_minus_pawn_fens[8] = {
+        "rnbqkbnr/1ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/p1pppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pp1ppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/ppp1pppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppp1ppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/pppppp1p/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "rnbqkbnr/ppppppp1/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    };
+
+    board_t brd;
+    state_info_t st;
+    if (!octopus_set_board_fen(startpos_fen, &brd, &st)) {
+        atomic_store(&g_uci_nnue_pawn_value, OCTOPUS_DEFAULT_PAWN_VALUE);
+        return;
+    }
+
+    int32_t base_score = (int32_t)octopssp_eval_position(&brd, &st);
+    int32_t total = 0;
+
+    for (int i = 0; i < 8; i++) {
+        if (!octopus_set_board_fen(white_minus_pawn_fens[i], &brd, &st)) {
+            atomic_store(&g_uci_nnue_pawn_value, OCTOPUS_DEFAULT_PAWN_VALUE);
+            return;
+        }
+        int32_t s = (int32_t)octopssp_eval_position(&brd, &st);
+        total += (base_score - s);
+    }
+
+    for (int i = 0; i < 8; i++) {
+        if (!octopus_set_board_fen(black_minus_pawn_fens[i], &brd, &st)) {
+            atomic_store(&g_uci_nnue_pawn_value, OCTOPUS_DEFAULT_PAWN_VALUE);
+            return;
+        }
+        int32_t s = (int32_t)octopssp_eval_position(&brd, &st);
+        total += (s - base_score);
+    }
+
+    if (total <= 0) {
+        atomic_store(&g_uci_nnue_pawn_value, OCTOPUS_DEFAULT_PAWN_VALUE);
+        return;
+    }
+
+    int calibrated = (int)((total + 8) / 16);
+    if (calibrated < 100 || calibrated > 1000) {
+        calibrated = OCTOPUS_DEFAULT_PAWN_VALUE;
+    }
+    atomic_store(&g_uci_nnue_pawn_value, calibrated);
+}
 
 static bool octopus_nnuefile_resolve_path(const char* input_path, char* resolved_buf, size_t buf_len) {
     if (!input_path || strlen(input_path) == 0) {
@@ -150,6 +223,7 @@ bool octopus_nnuefile_load(const char* filepath, bool is_uci) {
 
     if (area_b_passed) {
         /* Success: Candidate weights remain active in g_nnue_weights */
+        octopus_nnuefile_calibrate_pawn_value();
         free(temp_weights);
         free(backup_weights);
         return true;
@@ -170,6 +244,7 @@ bool octopus_nnuefile_load(const char* filepath, bool is_uci) {
 bool octopus_nnuefile_init_startup(const char* cli_weights_path) {
     /* Initialize spatial factorizer tables and default synthesized baseline weights in Layer 5 */
     octopssp_eval_init();
+    octopus_nnuefile_calibrate_pawn_value();
 
     if (cli_weights_path && strlen(cli_weights_path) > 0) {
         return octopus_nnuefile_load(cli_weights_path, false);

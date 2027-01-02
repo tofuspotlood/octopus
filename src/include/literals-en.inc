@@ -151,7 +151,10 @@ DEFINE_STR(STR_UCI_GO_EVAL_START,
            "[INFO] Running Layer 5 HalfKAv2_hm NNUE evaluation...\n")
 
 DEFINE_STR(STR_UCI_INFO_LINE,
-           "info depth %d score cp %d nodes %llu nps %llu time %lld pv %s\n")
+           "info depth %d seldepth %d score cp %d nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_INFO_MATE_LINE,
+           "info depth %d seldepth %d score mate %d nodes %llu nps %llu time %lld pv %s\n")
 
 DEFINE_STR(STR_UCI_BESTMOVE,
            "bestmove %s\n")
