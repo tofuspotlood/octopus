@@ -156,6 +156,12 @@ DEFINE_STR(STR_UCI_INFO_LINE,
 DEFINE_STR(STR_UCI_INFO_MATE_LINE,
            "info depth %d seldepth %d score mate %d nodes %llu nps %llu time %lld pv %s\n")
 
+DEFINE_STR(STR_UCI_INFO_LOWERBOUND_LINE,
+           "info depth %d seldepth %d score cp %d lowerbound nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_INFO_UPPERBOUND_LINE,
+           "info depth %d seldepth %d score cp %d upperbound nodes %llu nps %llu time %lld pv %s\n")
+
 DEFINE_STR(STR_UCI_BESTMOVE,
            "bestmove %s\n")
 

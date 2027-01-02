@@ -138,6 +138,26 @@ static void move_to_uci_str(uint16_t move, char* out_str) {
     }
 }
 
+static void format_pv_str(const uint16_t* pv, uint8_t pv_len, char* pv_buf, size_t pv_buf_size) {
+    if (!pv_buf || pv_buf_size == 0) return;
+    pv_buf[0] = '\0';
+    if (!pv || pv_len == 0) return;
+
+    char move_buf[8] = {0};
+    size_t offset = 0;
+    for (int i = 0; i < pv_len; i++) {
+        move_to_uci_str(pv[i], move_buf);
+        size_t len = strlen(move_buf);
+        if (offset + len + 2 < pv_buf_size) {
+            if (i > 0) {
+                pv_buf[offset++] = ' ';
+            }
+            strcpy(&pv_buf[offset], move_buf);
+            offset += len;
+        }
+    }
+}
+
 uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_params_t* params) {
     if (!brd || !st) return MOVE_NONE;
 
@@ -152,6 +172,8 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
 
     int max_target_depth = (params && params->depth > 0) ? params->depth : MAX_SEARCH_DEPTH;
     int16_t gamma = 0;
+    uint16_t last_info_pv[3] = { MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    uint8_t  last_info_pv_len = 0;
 
     /* Determine side to move: prefer explicit active_color from UCI gateway if available */
     color_t active_color = COLOR_WHITE;
@@ -229,14 +251,57 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
                 break;
             }
 
-            if (score < beta) {
-                upper_bound = score;
-            } else {
+            bool is_lowerbound = (score >= beta);
+            if (is_lowerbound) {
                 lower_bound = score;
+            } else {
+                upper_bound = score;
             }
             g = score;
 
             if (uci_should_stop(&g_time_control, ss.stats.nodes)) break;
+
+            /* Emit intermediate bound update if not yet converged and top-3 PV moves changed */
+            if (lower_bound < upper_bound && passes < MTD_MAX_PASSES &&
+                ss.pv_length[0] > 0 && !atomic_load(&g_suppress_bestmove)) {
+                uint64_t pass_nodes = ss.stats.nodes + ss.stats.qnodes;
+                if (pass_nodes > 125000ULL) {
+                    uint8_t cur_len = ss.pv_length[0];
+                    bool pv_changed = false;
+                    if (last_info_pv_len == 0 || (cur_len > last_info_pv_len && last_info_pv_len < 3)) {
+                        pv_changed = true;
+                    } else {
+                        uint8_t cmp_len = (cur_len < 3) ? cur_len : 3;
+                        for (uint8_t i = 0; i < cmp_len; i++) {
+                            if (ss.pv_table[0][i] != last_info_pv[i]) {
+                                pv_changed = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (pv_changed) {
+                        int64_t pass_elapsed_ms = uci_time_get_current_ms() - g_time_control.start_time_ms;
+                        if (pass_elapsed_ms <= 0) pass_elapsed_ms = 1;
+                        uint64_t pass_nps = (pass_nodes * 1000ULL) / (uint64_t)pass_elapsed_ms;
+
+                        char pv_buf[1024];
+                        format_pv_str(ss.pv_table[0], cur_len, pv_buf, sizeof(pv_buf));
+
+                        int cp_score = uci_normalize_cp(score);
+                        str_id_t bound_str = is_lowerbound ? STR_UCI_INFO_LOWERBOUND_LINE : STR_UCI_INFO_UPPERBOUND_LINE;
+                        literals_print_str_fmt(bound_str, depth, ss.stats.seldepth, cp_score,
+                                               (unsigned long long)pass_nodes, (unsigned long long)pass_nps,
+                                               (long long)pass_elapsed_ms, pv_buf);
+
+                        uint8_t save_len = (cur_len < 3) ? cur_len : 3;
+                        for (uint8_t i = 0; i < save_len; i++) {
+                            last_info_pv[i] = ss.pv_table[0][i];
+                        }
+                        last_info_pv_len = save_len;
+                    }
+                }
+            }
         }
 
         if (atomic_load(&g_time_control.stop_flag) ||
@@ -258,30 +323,27 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             memcpy(g_completed_root_pv, ss.pv_table[0], g_completed_root_pv_len * sizeof(uint16_t));
         }
 
-        /* Formulate UCI info stream */
         int64_t elapsed_ms = uci_time_get_current_ms() - g_time_control.start_time_ms;
         if (elapsed_ms <= 0) elapsed_ms = 1;
         uint64_t total_nodes = ss.stats.nodes + ss.stats.qnodes;
-        uint64_t nps = (total_nodes * 1000ULL) / (uint64_t)elapsed_ms;
 
-        char pv_buf[1024] = {0};
-        char move_buf[8] = {0};
-        size_t offset = 0;
-        for (int i = 0; i < g_completed_root_pv_len; i++) {
-            move_to_uci_str(g_completed_root_pv[i], move_buf);
-            size_t len = strlen(move_buf);
-            if (offset + len + 2 < sizeof(pv_buf)) {
-                if (i > 0) {
-                    pv_buf[offset++] = ' ';
-                }
-                strcpy(&pv_buf[offset], move_buf);
-                offset += len;
-            }
-        }
+        /* Formulate UCI info stream (skip noisy updates <= 125,000 nodes) */
+        if (total_nodes > 125000ULL && !atomic_load(&g_suppress_bestmove)) {
+            uint64_t nps = (total_nodes * 1000ULL) / (uint64_t)elapsed_ms;
 
-        if (!atomic_load(&g_suppress_bestmove)) {
+            char pv_buf[1024];
+            format_pv_str(g_completed_root_pv, g_completed_root_pv_len, pv_buf, sizeof(pv_buf));
+
             int cp_score = uci_normalize_cp(gamma);
             literals_print_str_fmt(STR_UCI_INFO_LINE, depth, ss.stats.seldepth, cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+
+            if (g_completed_root_pv_len > 0) {
+                uint8_t save_len = (g_completed_root_pv_len < 3) ? g_completed_root_pv_len : 3;
+                for (uint8_t i = 0; i < save_len; i++) {
+                    last_info_pv[i] = g_completed_root_pv[i];
+                }
+                last_info_pv_len = save_len;
+            }
         }
 
         /* Soft time limit termination check */

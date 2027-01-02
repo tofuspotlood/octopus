@@ -67,6 +67,8 @@ typedef enum {
     STR_UCI_GO_EVAL_START,
     STR_UCI_INFO_LINE,
     STR_UCI_INFO_MATE_LINE,
+    STR_UCI_INFO_LOWERBOUND_LINE,
+    STR_UCI_INFO_UPPERBOUND_LINE,
     STR_UCI_BESTMOVE,
 
     /* UCI Options Definitions */
