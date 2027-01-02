@@ -11,6 +11,7 @@
 #include "uci_options.h"
 #include "uci_time.h"
 #include "search_root.h"
+#include "search_smp.h"
 #include "literals.h"
 #include "bitboards.h"
 #include "eval.h"
@@ -35,6 +36,7 @@ void octopus_uci_handler_quit(const char* args) {
     if (octopssp_search_is_active()) {
         octopssp_search_quit_async();
     }
+    octopssp_smp_shutdown();
     state->quit_flag = true;
 }
 
@@ -110,6 +112,11 @@ void octopus_uci_handler_stop(const char* args) {
         state->is_searching = false;
         literals_print_str(STR_UCI_STOP_ABORT);
     }
+}
+
+void octopus_uci_handler_ponderhit(const char* args) {
+    (void)args;
+    octopssp_search_ponderhit();
 }
 
 void octopus_uci_handler_display(const char* args) {

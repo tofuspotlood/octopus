@@ -8,6 +8,7 @@
 
 #include "uci_time.h"
 #include "literals.h"
+#include "search.h"
 #include <time.h>
 #include <stdio.h>
 #include <limits.h>
@@ -113,6 +114,7 @@ bool uci_should_stop(time_control_t* tc, uint64_t searched_nodes) {
     /* Node count limit check */
     if (tc->max_nodes > 0 && searched_nodes >= tc->max_nodes) {
         atomic_store(&tc->stop_flag, true);
+        atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
         return true;
     }
 
@@ -121,6 +123,7 @@ bool uci_should_stop(time_control_t* tc, uint64_t searched_nodes) {
         int64_t elapsed = uci_time_get_current_ms() - tc->start_time_ms;
         if (elapsed >= tc->hard_limit_ms) {
             atomic_store(&tc->stop_flag, true);
+            atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
             return true;
         }
     }

@@ -95,6 +95,7 @@ static void test_uci_init_and_defaults(void) {
     ASSERT_TEST(options->num_threads == 16, "Default Threads count option is 16");
     ASSERT_TEST(options->own_book == true, "Default OwnBook option is true");
     ASSERT_TEST(options->book_depth == 30, "Default BookDepth option is 30");
+    ASSERT_TEST(options->ponder == true, "Default Ponder option is true");
     ASSERT_TEST(options->syzygy_path[0] == '\0', "Default SyzygyPath is empty string");
     ASSERT_TEST(tt_white != NULL && tt_black != NULL, "Mainline TTs (tt_white, tt_black) non-NULL on uci_init");
     ASSERT_TEST(qtt_white != NULL && qtt_black != NULL, "Quiescence TTs (qtt_white, qtt_black) non-NULL on uci_init");
@@ -179,6 +180,21 @@ static void test_uci_setoption(void) {
     ASSERT_TEST(opts->hash_size_mb == 512, "setoption successfully updates Hash size to 512 MB");
     ASSERT_TEST(tt_num_buckets > 0, "Main TT buckets allocated after Hash setoption");
     ASSERT_TEST(qtt_num_buckets > 0, "QTT buckets allocated after Hash setoption");
+    {
+        size_t total_hash_bytes = (2ULL * tt_num_buckets * sizeof(tt_bucket_t)) +
+                                  (2ULL * qtt_num_buckets * sizeof(qtt_bucket_t));
+        ASSERT_TEST(total_hash_bytes == 384ULL * 1024ULL * 1024ULL,
+                    "Hash=512 allocates 2x128MB TT + 2x64MB QTT = 384MB total (<= 512MB)");
+        size_t m_mb = 0, q_mb = 0;
+        octopus_uci_calc_hash_budgets(98304U, &m_mb, &q_mb);
+        ASSERT_TEST(m_mb == 32768U && q_mb == 16384U, "Hash=98304 (96GB) -> 32GB/TT + 16GB/QTT = 96GB");
+        octopus_uci_calc_hash_budgets(65536U, &m_mb, &q_mb);
+        ASSERT_TEST(m_mb == 16384U && q_mb == 8192U, "Hash=65536 (64GB) -> 16GB/TT + 8GB/QTT = 48GB");
+        octopus_uci_calc_hash_budgets(32U, &m_mb, &q_mb);
+        ASSERT_TEST(m_mb == 8U && q_mb == 4U, "Hash=32 -> 8MB/TT + 4MB/QTT = 24MB");
+        octopus_uci_calc_hash_budgets(1U, &m_mb, &q_mb);
+        ASSERT_TEST(m_mb == 0U && q_mb == 0U, "Hash=1 -> 0MB/TT + 0MB/QTT (minimal 1-bucket fallback)");
+    }
 
     suppress_stdout();
     octopus_uci_cmd_setoption("name Threads value 32");
@@ -194,6 +210,11 @@ static void test_uci_setoption(void) {
     octopus_uci_cmd_setoption("name BookDepth value 40");
     restore_stdout();
     ASSERT_TEST(opts->book_depth == 40, "setoption successfully updates BookDepth integer to 40");
+
+    suppress_stdout();
+    octopus_uci_cmd_setoption("name Ponder value false");
+    restore_stdout();
+    ASSERT_TEST(opts->ponder == false, "setoption successfully updates Ponder boolean to false");
 
     suppress_stdout();
     octopus_uci_cmd_setoption("name SyzygyPath value /opt/chess/syzygy");

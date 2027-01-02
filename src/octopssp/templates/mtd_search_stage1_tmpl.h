@@ -68,19 +68,19 @@ if (tt_hit) {
     ss->stats.nnue_evals++;
 }
 
-/* 3b. Reverse Futility Pruning (RFP / Static Null-Move Pruning) */
+/* 4a. Reverse Futility Pruning (Static Null-Move Pruning) */
 if (curr_ply > 0 &&
     depth <= RFP_MAX_DEPTH &&
     brd->checkers == 0ULL &&
     beta > -SCORE_MATE + MAX_SEARCH_DEPTH &&
     beta < SCORE_MATE - MAX_SEARCH_DEPTH &&
     (int32_t)static_eval - (int32_t)RFP_MARGIN * depth >= (int32_t)beta) {
-    return static_eval;
+    return (int16_t)((int32_t)static_eval - (int32_t)RFP_MARGIN * depth);
 }
 
-/* 4. Null-Move Pruning (NMP) */
+/* 4b. Null-Move Pruning (NMP) */
 bitboard non_pawns = brd->PLAYER(knights) | brd->PLAYER(bishops) | brd->PLAYER(rooks) | brd->PLAYER(queens);
-if (depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0ULL && st->plies_from_null > 0) {
+if (curr_ply > 0 && depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0ULL && st->plies_from_null > 0) {
     int reduction = 3 + (depth / 6);
     state_info_t null_st;
     octopssp_state_init(&null_st);
@@ -94,10 +94,6 @@ if (depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0
     ss->ply = curr_ply + 1;
     int16_t null_score = -OPPONENT(octopssp_mtd_search)(brd, &null_st, ss, -(beta - 1), depth - 1 - reduction);
     ss->ply = curr_ply;
-
-    if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
-        return 0;
-    }
 
     if (null_score >= beta) {
         return null_score >= SCORE_MATE ? beta : null_score;
@@ -123,10 +119,6 @@ if (tt_move != MOVE_NONE) {
         int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
         ss->ply = curr_ply;
         PLAYER(octopssp_unmake_move)(brd, tt_move, &next_st);
-
-        if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
-            return 0;
-        }
 
         legal_searched++;
         best_score = score;

@@ -15,6 +15,7 @@
 #include "eval.h"
 #include "tt.h"
 #include "qtt.h"
+#include "search_smp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,12 +32,13 @@ void octopus_uci_init(void) {
     octopus_uci_options_init_defaults();
 
     uci_options_t* opts = octopus_uci_get_options();
-    size_t main_tt_mb = (size_t)opts->hash_size_mb;
-    size_t qtt_mb = main_tt_mb / 2;
-    if (qtt_mb == 0) qtt_mb = 1;
+    size_t main_tt_mb = 0;
+    size_t qtt_mb = 0;
+    octopus_uci_calc_hash_budgets(opts->hash_size_mb, &main_tt_mb, &qtt_mb);
 
     octopssp_tt_init(main_tt_mb);
     octopssp_qtt_init(qtt_mb);
+    octopssp_smp_init(opts->num_threads);
 
     octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &g_uci_state.current_board, &g_uci_state.current_state);
     g_uci_state.active_color = COLOR_WHITE;

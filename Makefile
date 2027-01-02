@@ -70,7 +70,7 @@ LAYER3_SRCS := $(OCTOPSSP_DIR)/tt.c $(OCTOPSSP_DIR)/qtt.c
 LAYER4_SRCS := $(OCTOPSSP_DIR)/movegens.c $(OCTOPSSP_DIR)/moves.c
 LAYER5_SRCS := $(OCTOPSSP_DIR)/nnue.c $(OCTOPSSP_DIR)/eval.c $(SRC_DIR)/literals.c
 LAYER6_SRCS := $(OCTOPSSP_DIR)/search.c
-LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_parser.c $(UCI_DIR)/uci_handlers.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c $(UCI_DIR)/uci_nnuefile.c $(UCI_DIR)/uci_time.c $(OCTOPSSP_DIR)/search_root.c
+LAYER7_SRCS := $(UCI_DIR)/uci.c $(UCI_DIR)/uci_parser.c $(UCI_DIR)/uci_handlers.c $(UCI_DIR)/uci_position.c $(UCI_DIR)/uci_display.c $(UCI_DIR)/uci_options.c $(UCI_DIR)/uci_nnuefile.c $(UCI_DIR)/uci_time.c $(OCTOPSSP_DIR)/search_root.c $(OCTOPSSP_DIR)/search_smp.c
 OCTOPUS_SRC := $(SRC_DIR)/octopus.c
 
 # Test Harness Source Files
@@ -106,7 +106,7 @@ LITERALS_OBJ    := $(BUILD_DIR)/literals.o
 LAYER5_OBJS     := $(NNUE_OBJ) $(EVAL_OBJ) $(LITERALS_OBJ)
 SEARCH_OBJ      := $(BUILD_DIR)/octopssp/search.o
 LAYER6_OBJS     := $(SEARCH_OBJ)
-LAYER7_OBJS     := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_parser.o $(BUILD_DIR)/uci/uci_handlers.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o $(BUILD_DIR)/uci/uci_nnuefile.o $(BUILD_DIR)/uci/uci_time.o $(BUILD_DIR)/octopssp/search_root.o
+LAYER7_OBJS     := $(BUILD_DIR)/uci/uci.o $(BUILD_DIR)/uci/uci_parser.o $(BUILD_DIR)/uci/uci_handlers.o $(BUILD_DIR)/uci/uci_position.o $(BUILD_DIR)/uci/uci_display.o $(BUILD_DIR)/uci/uci_options.o $(BUILD_DIR)/uci/uci_nnuefile.o $(BUILD_DIR)/uci/uci_time.o $(BUILD_DIR)/octopssp/search_root.o $(BUILD_DIR)/octopssp/search_smp.o
 OCTOPUS_OBJ     := $(BUILD_DIR)/octopus.o
 
 TEST_LAYER2_OBJ     := $(BUILD_DIR)/tests/test_bitboards.o

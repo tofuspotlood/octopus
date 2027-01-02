@@ -11,6 +11,7 @@
 #include "literals.h"
 #include "tt.h"
 #include "qtt.h"
+#include "search_smp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,11 +24,30 @@ uci_options_t* octopus_uci_get_options(void) {
     return &g_uci_options;
 }
 
+static size_t round_down_pow2_size(size_t val) {
+    if (val == 0) {
+        return 0;
+    }
+    size_t p2 = 1;
+    while (p2 <= val / 2) {
+        p2 *= 2;
+    }
+    return p2;
+}
+
+void octopus_uci_calc_hash_budgets(uint32_t total_hash_mb, size_t* out_main_tt_mb, size_t* out_qtt_mb) {
+    size_t main_raw = (size_t)total_hash_mb / 3U;
+    size_t qtt_raw  = (size_t)total_hash_mb / 6U;
+    if (out_main_tt_mb) *out_main_tt_mb = round_down_pow2_size(main_raw);
+    if (out_qtt_mb)     *out_qtt_mb     = round_down_pow2_size(qtt_raw);
+}
+
 void octopus_uci_options_init_defaults(void) {
     g_uci_options.hash_size_mb = 32;
     g_uci_options.num_threads = 16;
     g_uci_options.own_book = true;
     g_uci_options.book_depth = 30;
+    g_uci_options.ponder = true;
     g_uci_options.uci_chess960 = false;
     g_uci_options.move_overhead = 10;
     g_uci_options.syzygy_path[0] = '\0';
@@ -40,6 +60,7 @@ void octopus_uci_print_options(void) {
     literals_print_str(STR_OPTION_SYZYGY_PATH);
     literals_print_str(STR_OPTION_OWN_BOOK);
     literals_print_str(STR_OPTION_BOOK_DEPTH);
+    literals_print_str(STR_OPTION_PONDER);
     literals_print_str(STR_OPTION_UCI_CHESS960);
     literals_print_str(STR_OPTION_MOVE_OVERHEAD);
     literals_print_str(STR_OPTION_NNUE_FILE);
@@ -100,9 +121,9 @@ void octopus_uci_cmd_setoption(const char* args_str) {
 
             if (g_uci_options.hash_size_mb != (uint32_t)h) {
                 g_uci_options.hash_size_mb = (uint32_t)h;
-                size_t main_tt_mb = (size_t)g_uci_options.hash_size_mb;
-                size_t qtt_mb = main_tt_mb / 2;
-                if (qtt_mb == 0) qtt_mb = 1;
+                size_t main_tt_mb = 0;
+                size_t qtt_mb = 0;
+                octopus_uci_calc_hash_budgets(g_uci_options.hash_size_mb, &main_tt_mb, &qtt_mb);
 
                 octopssp_tt_init(main_tt_mb);
                 octopssp_qtt_init(qtt_mb);
@@ -113,7 +134,12 @@ void octopus_uci_cmd_setoption(const char* args_str) {
     } else if (strcasecmp(name_buf, "Threads") == 0) {
         int t = atoi(val_buf);
         if (t >= 1 && t <= 128) {
+            uci_state_t* state = octopus_uci_get_state();
+            if (state->is_searching) {
+                return;
+            }
             g_uci_options.num_threads = (uint32_t)t;
+            octopssp_smp_init((uint32_t)t);
         } else {
             octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }
@@ -129,6 +155,14 @@ void octopus_uci_cmd_setoption(const char* args_str) {
         int d = atoi(val_buf);
         if (d >= 1 && d <= 100) {
             g_uci_options.book_depth = (uint32_t)d;
+        } else {
+            octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
+        }
+    } else if (strcasecmp(name_buf, "Ponder") == 0) {
+        if (strcasecmp(val_buf, "true") == 0 || strcmp(val_buf, "1") == 0) {
+            g_uci_options.ponder = true;
+        } else if (strcasecmp(val_buf, "false") == 0 || strcmp(val_buf, "0") == 0) {
+            g_uci_options.ponder = false;
         } else {
             octopus_uci_print_unknown_param(val_buf[0] != '\0' ? val_buf : name_buf);
         }

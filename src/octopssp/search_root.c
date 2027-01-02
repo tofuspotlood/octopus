@@ -7,7 +7,11 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "search_root.h"
+#include "search_smp.h"
 #include "search.h"
+#include "tt.h"
+#include "qtt.h"
+#include "uci_options.h"
 #include "uci_time.h"
 #include "uci_position.h"
 #include "uci.h"
@@ -42,6 +46,65 @@ static pthread_mutex_t g_watchdog_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_watchdog_cond;
 static bool g_watchdog_cond_init = false;
 static int64_t g_watchdog_deadline_ms = 0;
+static pthread_mutex_t g_watchdog_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static atomic_bool g_is_pondering = false;
+static uci_go_params_t g_ponder_params;
+static color_t g_ponder_active_color = COLOR_WHITE;
+static uint16_t g_ponder_game_ply = 0;
+static pthread_mutex_t g_ponder_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_ponder_cond  = PTHREAD_COND_INITIALIZER;
+
+static int octopssp_tt_hashfull(void) {
+    uint8_t cur_gen = (uint8_t)(tt_generation & 0x3FU);
+    size_t used = 0;
+    size_t total = 0;
+
+    if (tt_white && tt_black && tt_num_buckets > 0) {
+        size_t tt_sample = (tt_num_buckets < 250) ? tt_num_buckets : 250;
+        total += tt_sample * (size_t)TT_BUCKET_SIZE * 2U;
+
+        for (size_t b = 0; b < tt_sample; b++) {
+            for (int s = 0; s < TT_BUCKET_SIZE; s++) {
+                uint64_t pw = tt_white[b].slots[s].payload_64;
+                if (((pw >> 56) & 0x3ULL) != BOUND_NONE &&
+                    ((pw >> 58) & 0x3FULL) == cur_gen) {
+                    used++;
+                }
+                uint64_t pb = tt_black[b].slots[s].payload_64;
+                if (((pb >> 56) & 0x3ULL) != BOUND_NONE &&
+                    ((pb >> 58) & 0x3FULL) == cur_gen) {
+                    used++;
+                }
+            }
+        }
+    }
+
+    if (qtt_white && qtt_black && qtt_num_buckets > 0) {
+        size_t qtt_sample = (qtt_num_buckets < 125) ? qtt_num_buckets : 125;
+        total += qtt_sample * (size_t)QTT_BUCKET_SIZE * 2U;
+
+        for (size_t b = 0; b < qtt_sample; b++) {
+            for (int s = 0; s < QTT_BUCKET_SIZE; s++) {
+                uint64_t qw = qtt_white[b].slots[s].payload_64;
+                if (((qw >> 56) & 0x3ULL) != BOUND_NONE &&
+                    ((qw >> 58) & 0x3FULL) == cur_gen) {
+                    used++;
+                }
+                uint64_t qb = qtt_black[b].slots[s].payload_64;
+                if (((qb >> 56) & 0x3ULL) != BOUND_NONE &&
+                    ((qb >> 58) & 0x3FULL) == cur_gen) {
+                    used++;
+                }
+            }
+        }
+    }
+
+    if (total == 0) {
+        return 0;
+    }
+    return (int)((used * 1000ULL) / total);
+}
 
 static int uci_normalize_cp(int16_t internal_score) {
     return ((int32_t)internal_score * 100) / 360;
@@ -68,7 +131,9 @@ static void* watchdog_thread_func(void* arg) {
 }
 
 static void watchdog_start(void) {
-    if (g_time_control.hard_limit_ms == INT64_MAX) {
+    pthread_mutex_lock(&g_watchdog_lifecycle_mutex);
+    if (g_time_control.hard_limit_ms == INT64_MAX || atomic_load(&g_watchdog_running)) {
+        pthread_mutex_unlock(&g_watchdog_lifecycle_mutex);
         return;
     }
 
@@ -88,10 +153,13 @@ static void watchdog_start(void) {
     if (pthread_create(&g_watchdog_thread, NULL, watchdog_thread_func, NULL) != 0) {
         atomic_store(&g_watchdog_running, false);
     }
+    pthread_mutex_unlock(&g_watchdog_lifecycle_mutex);
 }
 
 static void watchdog_stop(void) {
+    pthread_mutex_lock(&g_watchdog_lifecycle_mutex);
     if (!atomic_load(&g_watchdog_running)) {
+        pthread_mutex_unlock(&g_watchdog_lifecycle_mutex);
         return;
     }
 
@@ -102,6 +170,7 @@ static void watchdog_stop(void) {
 
     pthread_join(g_watchdog_thread, NULL);
     atomic_store(&g_watchdog_running, false);
+    pthread_mutex_unlock(&g_watchdog_lifecycle_mutex);
 }
 
 /* Converts packed 16-bit move_t into standard UCI coordinate notation string (e.g., "e2e4", "a7a8q") */
@@ -184,11 +253,29 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         active_color = (st->game_ply % 2 == 1) ? COLOR_BLACK : COLOR_WHITE;
     }
 
+    if (params && params->ponder) {
+        g_ponder_params = *params;
+        g_ponder_active_color = active_color;
+        g_ponder_game_ply = st->game_ply;
+        atomic_store(&g_is_pondering, true);
+    } else {
+        atomic_store(&g_is_pondering, false);
+    }
+
+    uci_options_t* opts = octopus_uci_get_options();
+    uint32_t num_threads = (opts && opts->num_threads > 0U) ? opts->num_threads : 1U;
+
+    if (!atomic_load(&g_time_control.stop_flag)) {
+        atomic_store_explicit(&g_octopssp_stop_search, false, memory_order_relaxed);
+    }
+
+    tt_generation++;
     watchdog_start();
+    octopssp_smp_start_helpers(brd, st, active_color, max_target_depth, gamma, num_threads);
 
     for (int depth = 1; depth <= max_target_depth; depth++) {
         int64_t iter_start_ms = uci_time_get_current_ms();
-        if (uci_should_stop(&g_time_control, ss.stats.nodes) ||
+        if (uci_should_stop(&g_time_control, octopssp_smp_get_total_nodes(&ss)) ||
             atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
             break;
         }
@@ -266,12 +353,12 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             }
             g = score;
 
-            if (uci_should_stop(&g_time_control, ss.stats.nodes)) break;
+            if (uci_should_stop(&g_time_control, octopssp_smp_get_total_nodes(&ss))) break;
 
             /* Emit intermediate bound update if not yet converged and top-3 PV moves changed */
             if (lower_bound < upper_bound && passes < MTD_MAX_PASSES &&
                 ss.pv_length[0] > 0 && !atomic_load(&g_suppress_bestmove)) {
-                uint64_t pass_nodes = ss.stats.nodes + ss.stats.qnodes;
+                uint64_t pass_nodes = octopssp_smp_get_total_nodes(&ss);
                 if (pass_nodes > 125000ULL) {
                     uint8_t cur_len = ss.pv_length[0];
                     bool pv_changed = false;
@@ -297,9 +384,9 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
 
                         int cp_score = uci_normalize_cp(score);
                         str_id_t bound_str = is_lowerbound ? STR_UCI_INFO_LOWERBOUND_LINE : STR_UCI_INFO_UPPERBOUND_LINE;
-                        literals_print_str_fmt(bound_str, depth, ss.stats.seldepth, cp_score,
+                        literals_print_str_fmt(bound_str, depth, octopssp_smp_get_max_seldepth(&ss), cp_score,
                                                (unsigned long long)pass_nodes, (unsigned long long)pass_nps,
-                                               (long long)pass_elapsed_ms, pv_buf);
+                                               octopssp_tt_hashfull(), (long long)pass_elapsed_ms, pv_buf);
 
                         uint8_t save_len = (cur_len < 3) ? cur_len : 3;
                         for (uint8_t i = 0; i < save_len; i++) {
@@ -337,7 +424,7 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
 
         int64_t elapsed_ms = uci_time_get_current_ms() - g_time_control.start_time_ms;
         if (elapsed_ms <= 0) elapsed_ms = 1;
-        uint64_t total_nodes = ss.stats.nodes + ss.stats.qnodes;
+        uint64_t total_nodes = octopssp_smp_get_total_nodes(&ss);
 
         /* Formulate UCI info stream (skip noisy updates <= 125,000 nodes) */
         if (total_nodes > 125000ULL && !atomic_load(&g_suppress_bestmove)) {
@@ -347,7 +434,7 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             format_pv_str(g_completed_root_pv, g_completed_root_pv_len, pv_buf, sizeof(pv_buf));
 
             int cp_score = uci_normalize_cp(gamma);
-            literals_print_str_fmt(STR_UCI_INFO_LINE, depth, ss.stats.seldepth, cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, (long long)elapsed_ms, pv_buf);
+            literals_print_str_fmt(STR_UCI_INFO_LINE, depth, octopssp_smp_get_max_seldepth(&ss), cp_score, (unsigned long long)total_nodes, (unsigned long long)nps, octopssp_tt_hashfull(), (long long)elapsed_ms, pv_buf);
 
             if (g_completed_root_pv_len > 0) {
                 uint8_t save_len = (g_completed_root_pv_len < 3) ? g_completed_root_pv_len : 3;
@@ -370,7 +457,21 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         }
     }
 
+    /* In UCI ponder mode, do not emit bestmove until 'ponderhit' or 'stop' */
+    if (atomic_load(&g_is_pondering)) {
+        pthread_mutex_lock(&g_ponder_mutex);
+        while (atomic_load(&g_is_pondering) &&
+               !atomic_load(&g_time_control.stop_flag) &&
+               !atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+            pthread_cond_wait(&g_ponder_cond, &g_ponder_mutex);
+        }
+        pthread_mutex_unlock(&g_ponder_mutex);
+    }
+
     watchdog_stop();
+    atomic_store(&g_is_pondering, false);
+    atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
+    octopssp_smp_wait_helpers();
 
     return (g_completed_root_pv_len > 0) ? g_completed_root_pv[0] : MOVE_NONE;
 }
@@ -422,8 +523,34 @@ void octopssp_search_stop_async(void) {
 
     atomic_store(&g_time_control.stop_flag, true);
     atomic_store_explicit(&g_octopssp_stop_search, true, memory_order_relaxed);
+
+    pthread_mutex_lock(&g_ponder_mutex);
+    atomic_store(&g_is_pondering, false);
+    pthread_cond_broadcast(&g_ponder_cond);
+    pthread_mutex_unlock(&g_ponder_mutex);
+
     pthread_join(g_search_thread, NULL);
     atomic_store(&g_search_active, false);
+}
+
+void octopssp_search_ponderhit(void) {
+    if (!atomic_load(&g_search_active) || !atomic_load(&g_is_pondering)) {
+        return;
+    }
+
+    uci_options_t* opts = octopus_uci_get_options();
+    int move_overhead = opts ? (int)opts->move_overhead : 10;
+
+    uci_go_params_t live_params = g_ponder_params;
+    live_params.ponder = false;
+
+    uci_time_allocate_ply(&g_time_control, g_ponder_active_color, &live_params, move_overhead, g_ponder_game_ply);
+    watchdog_start();
+
+    pthread_mutex_lock(&g_ponder_mutex);
+    atomic_store(&g_is_pondering, false);
+    pthread_cond_broadcast(&g_ponder_cond);
+    pthread_mutex_unlock(&g_ponder_mutex);
 }
 
 void octopssp_search_quit_async(void) {

@@ -151,16 +151,16 @@ DEFINE_STR(STR_UCI_GO_EVAL_START,
            "[INFO] Running Layer 5 HalfKAv2_hm NNUE evaluation...\n")
 
 DEFINE_STR(STR_UCI_INFO_LINE,
-           "info depth %d seldepth %d score cp %d nodes %llu nps %llu time %lld pv %s\n")
+           "info depth %d seldepth %d score cp %d nodes %llu nps %llu hashfull %d time %lld pv %s\n")
 
 DEFINE_STR(STR_UCI_INFO_MATE_LINE,
-           "info depth %d seldepth %d score mate %d nodes %llu nps %llu time %lld pv %s\n")
+           "info depth %d seldepth %d score mate %d nodes %llu nps %llu hashfull %d time %lld pv %s\n")
 
 DEFINE_STR(STR_UCI_INFO_LOWERBOUND_LINE,
-           "info depth %d seldepth %d score cp %d lowerbound nodes %llu nps %llu time %lld pv %s\n")
+           "info depth %d seldepth %d score cp %d lowerbound nodes %llu nps %llu hashfull %d time %lld pv %s\n")
 
 DEFINE_STR(STR_UCI_INFO_UPPERBOUND_LINE,
-           "info depth %d seldepth %d score cp %d upperbound nodes %llu nps %llu time %lld pv %s\n")
+           "info depth %d seldepth %d score cp %d upperbound nodes %llu nps %llu hashfull %d time %lld pv %s\n")
 
 DEFINE_STR(STR_UCI_BESTMOVE,
            "bestmove %s\n")
@@ -183,6 +183,9 @@ DEFINE_STR(STR_OPTION_BOOK_DEPTH,
 
 DEFINE_STR(STR_OPTION_UCI_CHESS960,
            "option name UCI_Chess960 type check default false\n")
+
+DEFINE_STR(STR_OPTION_PONDER,
+           "option name Ponder type check default true\n")
 
 DEFINE_STR(STR_OPTION_MOVE_OVERHEAD,
            "option name Move Overhead type spin default 10 min 0 max 5000\n")

@@ -48,6 +48,7 @@ typedef enum {
     X(UCI_CMD_POSITION,        "position",  UCI_MATCH_WITH_ARGS, false,        octopus_uci_handler_position) \
     X(UCI_CMD_GO,              "go",        UCI_MATCH_WITH_ARGS, false,        octopus_uci_handler_go) \
     X(UCI_CMD_STOP,            "stop",      UCI_MATCH_NO_ARGS,   false,        octopus_uci_handler_stop) \
+    X(UCI_CMD_PONDERHIT,       "ponderhit", UCI_MATCH_NO_ARGS,   false,        octopus_uci_handler_ponderhit) \
     X(UCI_CMD_DISPLAY,         "display",   UCI_MATCH_NO_ARGS,   false,        octopus_uci_handler_display) \
     X(UCI_CMD_DISPLAY_SHORT,   "d",         UCI_MATCH_NO_ARGS,   false,        octopus_uci_handler_display) \
     X(UCI_CMD_UCINEWGAME,      "ucinewgame",UCI_MATCH_NO_ARGS,   false,        octopus_uci_handler_ucinewgame)

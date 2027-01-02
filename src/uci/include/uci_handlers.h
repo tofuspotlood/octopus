@@ -17,6 +17,7 @@ void octopus_uci_handler_setoption(const char* args);
 void octopus_uci_handler_position(const char* args);
 void octopus_uci_handler_go(const char* args);
 void octopus_uci_handler_stop(const char* args);
+void octopus_uci_handler_ponderhit(const char* args);
 void octopus_uci_handler_display(const char* args);
 void octopus_uci_handler_ucinewgame(const char* args);
 

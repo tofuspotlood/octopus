@@ -18,9 +18,9 @@
 #endif
 
 typedef struct {
-    int64_t     start_time_ms;
-    int64_t     soft_limit_ms;
-    int64_t     hard_limit_ms;
+    _Atomic int64_t start_time_ms;
+    _Atomic int64_t soft_limit_ms;
+    _Atomic int64_t hard_limit_ms;
     uint64_t    max_nodes;
     int32_t     max_depth;
     atomic_bool stop_flag;
