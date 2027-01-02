@@ -25,6 +25,26 @@
 #define SCORE_MATE       30000
 #define SCORE_DRAW       0
 
+/* Static Exchange Evaluation (SEE) Piece Values */
+#define SEE_VAL_PAWN     100
+#define SEE_VAL_KNIGHT   320
+#define SEE_VAL_BISHOP   330
+#define SEE_VAL_ROOK     500
+#define SEE_VAL_QUEEN    900
+#define SEE_VAL_KING     20000
+
+static inline int16_t octopssp_see_piece_value(piece_type_t pt) {
+    switch (pt) {
+        case PIECE_TYPE_PAWN:   return SEE_VAL_PAWN;
+        case PIECE_TYPE_KNIGHT: return SEE_VAL_KNIGHT;
+        case PIECE_TYPE_BISHOP: return SEE_VAL_BISHOP;
+        case PIECE_TYPE_ROOK:   return SEE_VAL_ROOK;
+        case PIECE_TYPE_QUEEN:  return SEE_VAL_QUEEN;
+        case PIECE_TYPE_KING:   return SEE_VAL_KING;
+        default:                return 0;
+    }
+}
+
 typedef struct {
     uint16_t move;
     int16_t  score;
@@ -51,7 +71,9 @@ typedef struct {
     search_stats_t stats;
 } search_stack_t;
 
-/* Perspective-Split Search Driver Function Declarations */
+/* Perspective-Split Search & SEE Driver Function Declarations */
+bool octopssp_see_ge_white(const board_t* brd, uint16_t move, int16_t threshold);
+bool octopssp_see_ge_black(const board_t* brd, uint16_t move, int16_t threshold);
 int16_t octopssp_mtd_search_white(board_t* brd, state_info_t* st, search_stack_t* ss, int16_t beta, int depth);
 int16_t octopssp_mtd_search_black(board_t* brd, state_info_t* st, search_stack_t* ss, int16_t beta, int depth);
 

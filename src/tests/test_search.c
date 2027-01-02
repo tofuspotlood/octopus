@@ -181,6 +181,51 @@ static void test_tt_synchronization(void) {
                 "Transposition table statistics updated cleanly during search");
 }
 
+static void test_see_filter(void) {
+    printf("\n--- Test Suite 5: Static Exchange Evaluation (SEE) Filter ---\n");
+
+    board_t brd;
+    state_info_t st;
+
+    /* 1. Winning PxQ vs QxP (defended by pawn) */
+    octopus_set_board_fen("4k3/8/8/3p4/4P3/8/8/3QK3 w - - 0 1", &brd, &st);
+    uint16_t pxp_undef = PACK_MOVE(SQ_E4, SQ_D5, FLAG_NORMAL);
+    ASSERT_TEST(octopssp_see_ge_white(&brd, pxp_undef, 0) == true,
+                "SEE >= 0 passes undefended e4xd5 capture");
+
+    /* 2. Losing QxP (defended by c6 pawn) */
+    octopus_set_board_fen("4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1", &brd, &st);
+    uint16_t qxp_loss = PACK_MOVE(SQ_D1, SQ_D5, FLAG_NORMAL);
+    ASSERT_TEST(octopssp_see_ge_white(&brd, qxp_loss, 0) == false,
+                "SEE >= 0 rejects losing Qxd5 defended by c6 pawn");
+
+    /* 3. X-ray battery: Qd1 behind Rd2 capturing on d5 defended by c6 pawn & Rd8 */
+    octopus_set_board_fen("3rk3/8/2p5/3p4/8/8/3R4/3QK3 w - - 0 1", &brd, &st);
+    uint16_t rxp_xray = PACK_MOVE(SQ_D2, SQ_D5, FLAG_NORMAL);
+    /* R(500) takes P(100), P(100) takes R(500), Q(900) takes P(100), R(500) takes Q(900): net +200 - 1400 < 0 */
+    ASSERT_TEST(octopssp_see_ge_white(&brd, rxp_xray, 0) == false,
+                "SEE >= 0 accounts for x-ray defenders/attackers along d-file");
+
+    /* 4. Winning x-ray battery: Rd1 behind Rd2 capturing undefended/under-defended Rd5 */
+    octopus_set_board_fen("4k3/8/2p5/3r4/8/8/3R4/3RK3 w - - 0 1", &brd, &st);
+    uint16_t rxr_xray = PACK_MOVE(SQ_D2, SQ_D5, FLAG_NORMAL);
+    /* R(500) takes R(500), P(100) takes R(500), R(500) takes P(100): net +100 >= 0 */
+    ASSERT_TEST(octopssp_see_ge_white(&brd, rxr_xray, 0) == true,
+                "SEE >= 0 detects x-ray rook battery winning exchange");
+
+    /* 5. En passant capture */
+    octopus_set_board_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", &brd, &st);
+    uint16_t ep_cap = PACK_MOVE(SQ_E5, SQ_D6, FLAG_EN_PASSANT);
+    ASSERT_TEST(octopssp_see_ge_white(&brd, ep_cap, 0) == true,
+                "SEE >= 0 evaluates en passant capture as winning pawn");
+
+    /* 6. Queen promotion capture */
+    octopus_set_board_fen("2r1k3/3P4/8/8/8/8/8/4K3 w - - 0 1", &brd, &st);
+    uint16_t promo_cap = PACK_MOVE(SQ_D7, SQ_C8, FLAG_PROMOTION_QUEEN);
+    ASSERT_TEST(octopssp_see_ge_white(&brd, promo_cap, 0) == true,
+                "SEE >= 0 evaluates undefended queen promotion capture positively");
+}
+
 int main(void) {
     /* Unbuffer stdout to ensure instant flush of debug output */
     setbuf(stdout, NULL);
@@ -228,6 +273,7 @@ int main(void) {
     test_white_search_driver();
     test_black_search_driver();
     test_tt_synchronization();
+    test_see_filter();
 
     /* 3. Cleanup Allocation Pools */
     octopssp_tt_free();

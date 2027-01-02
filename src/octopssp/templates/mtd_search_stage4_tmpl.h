@@ -26,11 +26,13 @@ uint16_t best_move = MOVE_NONE;
 move_picker_t picker;
 uint16_t move = MOVE_NONE;
 
-/* 3. Dispatch Stage 2 Tactical Captures for Quiescence Search */
+/* 3. Dispatch Stage 2 Tactical Captures for Quiescence Search (Castles Disabled) */
 PLAYER(octopssp_prep_stage2_movegens)(&picker, brd, st, MOVE_NONE);
+picker.generator_bitfield &= ~STAGE2_CASTLE_ALL_MASK;
 
 while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
+    if (!PLAYER(octopssp_see_ge)(brd, move, 0)) continue;
 
     state_info_t next_st;
     octopssp_state_init(&next_st);

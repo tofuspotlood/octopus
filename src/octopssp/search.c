@@ -39,19 +39,21 @@ bool octopssp_is_draw(const board_t* brd, const state_info_t* st, int ply) {
     return false;
 }
 
-/* Perspective Split Pass 1: White Search Driver */
+/* Perspective Split Pass 1: White Search & SEE Driver */
 #define PLAYER_COLOR white
 #define OPPONENT_COLOR black
 #define PLAYER_COLOR_INDEX 0
+#include "see_tmpl.h"
 #include "mtd_search_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
 #undef PLAYER_COLOR_INDEX
 
-/* Perspective Split Pass 2: Black Search Driver */
+/* Perspective Split Pass 2: Black Search & SEE Driver */
 #define PLAYER_COLOR black
 #define OPPONENT_COLOR white
 #define PLAYER_COLOR_INDEX 1
+#include "see_tmpl.h"
 #include "mtd_search_tmpl.h"
 #undef PLAYER_COLOR
 #undef OPPONENT_COLOR
