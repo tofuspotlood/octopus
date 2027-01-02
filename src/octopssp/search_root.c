@@ -187,6 +187,7 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
     watchdog_start();
 
     for (int depth = 1; depth <= max_target_depth; depth++) {
+        int64_t iter_start_ms = uci_time_get_current_ms();
         if (uci_should_stop(&g_time_control, ss.stats.nodes) ||
             atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
             break;
@@ -198,6 +199,8 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
         int32_t step = MTD_INIT_STEP;
         int last_dir = 0;
         int passes = 0;
+        uint16_t last_fail_high_pv[MAX_SEARCH_DEPTH];
+        uint8_t  last_fail_high_pv_len = 0;
 
         while (lower_bound < upper_bound && passes < MTD_MAX_PASSES) {
             int16_t beta;
@@ -254,6 +257,10 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             bool is_lowerbound = (score >= beta);
             if (is_lowerbound) {
                 lower_bound = score;
+                if (ss.pv_length[0] > 0) {
+                    last_fail_high_pv_len = ss.pv_length[0];
+                    memcpy(last_fail_high_pv, ss.pv_table[0], last_fail_high_pv_len * sizeof(uint16_t));
+                }
             } else {
                 upper_bound = score;
             }
@@ -317,10 +324,15 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
 
         gamma = g;
 
-        /* Checkpoint completed PV */
-        g_completed_root_pv_len = ss.pv_length[0];
-        if (g_completed_root_pv_len > 0) {
-            memcpy(g_completed_root_pv, ss.pv_table[0], g_completed_root_pv_len * sizeof(uint16_t));
+        /* Checkpoint completed PV (prefer last fail-high PV over truncated fail-low PV) */
+        if (last_fail_high_pv_len > 0) {
+            g_completed_root_pv_len = last_fail_high_pv_len;
+            memcpy(g_completed_root_pv, last_fail_high_pv, g_completed_root_pv_len * sizeof(uint16_t));
+        } else {
+            g_completed_root_pv_len = ss.pv_length[0];
+            if (g_completed_root_pv_len > 0) {
+                memcpy(g_completed_root_pv, ss.pv_table[0], g_completed_root_pv_len * sizeof(uint16_t));
+            }
         }
 
         int64_t elapsed_ms = uci_time_get_current_ms() - g_time_control.start_time_ms;
@@ -346,9 +358,15 @@ uint16_t octopssp_search_root(board_t* brd, state_info_t* st, const uci_go_param
             }
         }
 
-        /* Soft time limit termination check */
-        if (g_time_control.soft_limit_ms != INT64_MAX && elapsed_ms >= g_time_control.soft_limit_ms) {
-            break;
+        int64_t iter_elapsed_ms = uci_time_get_current_ms() - iter_start_ms;
+        if (iter_elapsed_ms < 0) iter_elapsed_ms = 0;
+
+        /* Soft time limit & predictive next-depth termination check */
+        if (g_time_control.soft_limit_ms != INT64_MAX) {
+            if (elapsed_ms >= g_time_control.soft_limit_ms ||
+                elapsed_ms + (iter_elapsed_ms * 3 / 2) > g_time_control.soft_limit_ms) {
+                break;
+            }
         }
     }
 

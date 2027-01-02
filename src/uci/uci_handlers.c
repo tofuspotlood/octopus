@@ -94,7 +94,7 @@ void octopus_uci_handler_go(const char* args) {
 
     color_t active_color = state->active_color;
 
-    uci_time_allocate(&g_time_control, active_color, &params, move_overhead);
+    uci_time_allocate_ply(&g_time_control, active_color, &params, move_overhead, state->current_state.game_ply);
 
     /* Dispatch search asynchronously */
     octopssp_search_start_async(&params);

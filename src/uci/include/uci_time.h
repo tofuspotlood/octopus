@@ -33,6 +33,7 @@ void uci_time_init(time_control_t* tc);
 
 /* Calculates soft/hard search time limits based on UCI go parameters */
 void uci_time_allocate(time_control_t* tc, color_t active_color, const uci_go_params_t* params, int move_overhead_ms);
+void uci_time_allocate_ply(time_control_t* tc, color_t active_color, const uci_go_params_t* params, int move_overhead_ms, uint16_t game_ply);
 
 /* Lock-free helper polled by search threads every 2048 nodes */
 bool uci_should_stop(time_control_t* tc, uint64_t searched_nodes);

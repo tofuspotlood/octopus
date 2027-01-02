@@ -97,6 +97,25 @@ static void test_uci_time_allocate(void) {
     assert(tc.soft_limit_ms == 1374);
     assert(tc.hard_limit_ms == 2748);
 
+    /* Case 5: Opening dampener at game_ply = 0 (40% scale when movestogo omitted) */
+    octopus_uci_parse_go_params("wtime 600000 winc 0", &params);
+    uci_time_allocate_ply(&tc, COLOR_WHITE, &params, overhead, 0);
+    /* remaining = 599990; base = 599990 / 40 = 14999; 40% = 5999 */
+    assert(tc.soft_limit_ms == 5999);
+    assert(tc.hard_limit_ms == 11998);
+
+    /* Case 6: Opening dampener at game_ply = 10 (70% scale) */
+    uci_time_allocate_ply(&tc, COLOR_WHITE, &params, overhead, 10);
+    /* 14999 * 70 / 100 = 10499 */
+    assert(tc.soft_limit_ms == 10499);
+    assert(tc.hard_limit_ms == 20998);
+
+    /* Case 7: Opening dampener bypassed when explicit movestogo is provided */
+    octopus_uci_parse_go_params("btime 20000 binc 500 movestogo 20", &params);
+    uci_time_allocate_ply(&tc, COLOR_BLACK, &params, overhead, 0);
+    assert(tc.soft_limit_ms == 1374);
+    assert(tc.hard_limit_ms == 2748);
+
     printf("[PASS] test_uci_time_allocate\n");
 }
 

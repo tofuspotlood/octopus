@@ -31,6 +31,10 @@ void uci_time_init(time_control_t* tc) {
 }
 
 void uci_time_allocate(time_control_t* tc, color_t active_color, const uci_go_params_t* params, int move_overhead_ms) {
+    uci_time_allocate_ply(tc, active_color, params, move_overhead_ms, 20);
+}
+
+void uci_time_allocate_ply(time_control_t* tc, color_t active_color, const uci_go_params_t* params, int move_overhead_ms, uint16_t game_ply) {
     if (!tc) return;
     uci_time_init(tc);
     tc->start_time_ms = uci_time_get_current_ms();
@@ -80,6 +84,12 @@ void uci_time_allocate(time_control_t* tc, color_t active_color, const uci_go_pa
 
     /* Base allocation per move */
     int64_t base_time = (time_left / moves_to_go) + (inc * 3 / 4);
+
+    /* Opening dampener: conserve clock early when movestogo is omitted (ramps 40% -> 100% over plies 0..20) */
+    if (params->movestogo <= 0 && game_ply < 20) {
+        int64_t scale_pct = 40 + (int64_t)game_ply * 3;
+        base_time = (base_time * scale_pct) / 100;
+    }
     if (base_time <= 0) base_time = 1;
 
     /* Soft limit: target depth completion threshold */
