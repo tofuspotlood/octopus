@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <stdatomic.h>
 
 #include "types.h"
 #include "bitboards.h"
@@ -25,13 +26,15 @@
 #define SCORE_MATE       30000
 #define SCORE_DRAW       0
 
-/* Static Exchange Evaluation (SEE) Piece Values */
-#define SEE_VAL_PAWN     100
-#define SEE_VAL_KNIGHT   320
-#define SEE_VAL_BISHOP   330
-#define SEE_VAL_ROOK     500
-#define SEE_VAL_QUEEN    900
-#define SEE_VAL_KING     20000
+/* Static Exchange Evaluation (SEE) & Stage 4 Delta Pruning Values
+ * Scaled to native Layer 5 NNUE internal units (~360 per pawn) */
+#define SEE_VAL_PAWN         360
+#define SEE_VAL_KNIGHT       1150
+#define SEE_VAL_BISHOP       1200
+#define SEE_VAL_ROOK         1800
+#define SEE_VAL_QUEEN        3250
+#define SEE_VAL_KING         20000
+#define QSEARCH_DELTA_MARGIN 720
 
 static inline int16_t octopssp_see_piece_value(piece_type_t pt) {
     switch (pt) {
@@ -70,6 +73,9 @@ typedef struct {
     int      ply;
     search_stats_t stats;
 } search_stack_t;
+
+/* Cooperative Search Abort Flag (Polled in Layer 6, Controlled by Layer 7) */
+extern atomic_bool g_octopssp_stop_search;
 
 /* Perspective-Split Search & SEE Driver Function Declarations */
 bool octopssp_see_ge_white(const board_t* brd, uint16_t move, int16_t threshold);

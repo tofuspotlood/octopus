@@ -22,6 +22,10 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     ss->ply = curr_ply;
     PLAYER(octopssp_unmake_move)(brd, move, &next_st);
 
+    if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+        return 0;
+    }
+
     legal_searched++;
 
     if (score > best_score) {

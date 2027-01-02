@@ -6,6 +6,12 @@
  * ========================================================================= */
 
 int16_t PLAYER(octopssp_mtd_search)(board_t* brd, state_info_t* st, search_stack_t* ss, int16_t beta, int depth) {
+    /* Check cooperative search abort flag every 2048 total nodes */
+    if (((ss->stats.nodes + ss->stats.qnodes) & 2047ULL) == 0ULL &&
+        atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+        return 0;
+    }
+
     /* Update selective depth high-water mark (covers both mainline and quiescence search) */
     if (ss->ply > ss->stats.seldepth) {
         ss->stats.seldepth = ss->ply;
@@ -30,6 +36,10 @@ int16_t PLAYER(octopssp_mtd_search)(board_t* brd, state_info_t* st, search_stack
                 return -SCORE_MATE + ss->ply;
             }
             return SCORE_DRAW;
+        }
+
+        if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+            return 0;
         }
 
         /* Store Fail-Low Upper Bound in Transposition Table */

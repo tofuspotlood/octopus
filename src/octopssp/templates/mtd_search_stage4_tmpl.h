@@ -32,6 +32,27 @@ picker.generator_bitfield &= ~STAGE2_CASTLE_ALL_MASK;
 
 while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     if (PLAYER(octopssp_leaves_king_in_check)(brd, move)) continue;
+
+    /* Delta Pruning: Skip captures that cannot raise stand_pat to beta (skip on promotions/check/mate) */
+    uint8_t flags = UNPACK_MOVE_FLAGS(move);
+    if (brd->checkers == 0ULL &&
+        beta < SCORE_MATE - MAX_SEARCH_DEPTH &&
+        (flags < FLAG_PROMOTION_KNIGHT || flags > FLAG_PROMOTION_QUEEN)) {
+        piece_type_t victim_pt = PIECE_TYPE_NONE;
+        if (flags == FLAG_EN_PASSANT) {
+            victim_pt = PIECE_TYPE_PAWN;
+        } else {
+            bitboard_t to_bb = (1ULL << UNPACK_MOVE_TO(move));
+            if (to_bb & brd->OPPONENT(pawns))        victim_pt = PIECE_TYPE_PAWN;
+            else if (to_bb & brd->OPPONENT(knights)) victim_pt = PIECE_TYPE_KNIGHT;
+            else if (to_bb & brd->OPPONENT(bishops)) victim_pt = PIECE_TYPE_BISHOP;
+            else if (to_bb & brd->OPPONENT(rooks))   victim_pt = PIECE_TYPE_ROOK;
+            else if (to_bb & brd->OPPONENT(queens))  victim_pt = PIECE_TYPE_QUEEN;
+        }
+        int32_t delta_val = (int32_t)stand_pat + (int32_t)octopssp_see_piece_value(victim_pt) + (int32_t)QSEARCH_DELTA_MARGIN;
+        if (delta_val < (int32_t)beta) continue;
+    }
+
     if (!PLAYER(octopssp_see_ge)(brd, move, 0)) continue;
 
     state_info_t next_st;
@@ -43,6 +64,10 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
     ss->ply = curr_ply;
     PLAYER(octopssp_unmake_move)(brd, move, &next_st);
+
+    if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+        return 0;
+    }
 
     if (score > best_score) {
         best_score = score;

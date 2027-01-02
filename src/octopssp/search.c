@@ -14,6 +14,9 @@
 #include "macro_utils.h"
 #include <string.h>
 
+/* Cooperative Search Abort Flag */
+atomic_bool g_octopssp_stop_search = false;
+
 /* Repetition & 50-Move Draw Detection Kernel */
 bool octopssp_is_draw(const board_t* brd, const state_info_t* st, int ply) {
     (void)brd;

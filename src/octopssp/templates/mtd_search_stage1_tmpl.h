@@ -85,6 +85,10 @@ if (depth >= 3 && brd->checkers == 0ULL && static_eval >= beta && non_pawns != 0
     int16_t null_score = -OPPONENT(octopssp_mtd_search)(brd, &null_st, ss, -(beta - 1), depth - 1 - reduction);
     ss->ply = curr_ply;
 
+    if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+        return 0;
+    }
+
     if (null_score >= beta) {
         return null_score >= SCORE_MATE ? beta : null_score;
     }
@@ -109,6 +113,10 @@ if (tt_move != MOVE_NONE) {
         int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
         ss->ply = curr_ply;
         PLAYER(octopssp_unmake_move)(brd, tt_move, &next_st);
+
+        if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+            return 0;
+        }
 
         legal_searched++;
         best_score = score;

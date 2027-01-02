@@ -33,13 +33,18 @@ while ((move = PLAYER(octopssp_get_next_move)(&picker, brd, st)) != MOVE_NONE) {
     ss->ply = curr_ply;
 
     /* LMR Re-Search Safety Net */
-    if (reduction > 0 && score >= beta) {
+    if (reduction > 0 && score >= beta &&
+        !atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
         ss->ply = curr_ply + 1;
         score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss, -(beta - 1), depth - 1);
         ss->ply = curr_ply;
     }
 
     PLAYER(octopssp_unmake_move)(brd, move, &next_st);
+
+    if (atomic_load_explicit(&g_octopssp_stop_search, memory_order_relaxed)) {
+        return 0;
+    }
 
     legal_searched++;
 

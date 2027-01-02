@@ -33,7 +33,7 @@ void octopus_uci_handler_quit(const char* args) {
     (void)args;
     uci_state_t* state = octopus_uci_get_state();
     if (octopssp_search_is_active()) {
-        octopssp_search_stop_async();
+        octopssp_search_quit_async();
     }
     state->quit_flag = true;
 }
@@ -105,9 +105,11 @@ void octopus_uci_handler_stop(const char* args) {
     uci_state_t* state = octopus_uci_get_state();
     if (octopssp_search_is_active()) {
         octopssp_search_stop_async();
+        state->is_searching = false;
+    } else {
+        state->is_searching = false;
+        literals_print_str(STR_UCI_STOP_ABORT);
     }
-    state->is_searching = false;
-    literals_print_str(STR_UCI_STOP_ABORT);
 }
 
 void octopus_uci_handler_display(const char* args) {
