@@ -21,9 +21,13 @@
 #include "state_info.h"
 #include "literals.h"
 #include "uci.h"
+#include "uci_parser.h"
+#include "uci_handlers.h"
 #include "uci_position.h"
 #include "uci_options.h"
 #include "uci_display.h"
+#include "tt.h"
+#include "qtt.h"
 
 static int tests_run = 0;
 static int tests_passed = 0;
@@ -71,6 +75,7 @@ static void test_uci_init_and_defaults(void) {
     printf("\n--- Test Suite 1: Gateway Initialization & Default Options ---\n");
 
     octopssp_init_bitboards();
+    octopus_zobrist_init();
 
     suppress_stdout();
     octopus_uci_init();
@@ -91,6 +96,8 @@ static void test_uci_init_and_defaults(void) {
     ASSERT_TEST(options->own_book == true, "Default OwnBook option is true");
     ASSERT_TEST(options->book_depth == 30, "Default BookDepth option is 30");
     ASSERT_TEST(options->syzygy_path[0] == '\0', "Default SyzygyPath is empty string");
+    ASSERT_TEST(tt_white != NULL && tt_black != NULL, "Mainline TTs (tt_white, tt_black) non-NULL on uci_init");
+    ASSERT_TEST(qtt_white != NULL && qtt_black != NULL, "Quiescence TTs (qtt_white, qtt_black) non-NULL on uci_init");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -105,18 +112,18 @@ static void test_uci_fen_parsing(void) {
 
     /* 1. Standard Startpos FEN */
     suppress_stdout();
-    bool ok = octopus_fen_parse(OCTOPUS_STARTPOS_FEN, &brd, &st);
+    bool ok = octopus_set_board_fen(OCTOPUS_STARTPOS_FEN, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses standard startpos FEN successfully");
+    ASSERT_TEST(ok, "octopus_set_board_fen parses standard startpos FEN successfully");
     ASSERT_TEST(st.castling_rights == 0x0F, "Startpos FEN sets full castling rights (0x0F)");
     ASSERT_TEST(st.en_passant_sq == SQ_NONE, "Startpos FEN sets en_passant_sq to SQ_NONE");
 
     suppress_stdout();
-    octopus_fen_export(&brd, &st, fen_out, sizeof(fen_out));
+    octopus_get_board_fen(&brd, &st, fen_out, sizeof(fen_out));
     restore_stdout();
 
-    ASSERT_TEST(strcmp(fen_out, OCTOPUS_STARTPOS_FEN) == 0, "octopus_fen_export reproduces exact startpos FEN string");
+    ASSERT_TEST(strcmp(fen_out, OCTOPUS_STARTPOS_FEN) == 0, "octopus_get_board_fen reproduces exact startpos FEN string");
 
     uint64_t zob_calc = octopus_zobrist_calculate(&brd, &st);
     ASSERT_TEST(zob_calc == brd.zobrist, "Recalculated Zobrist key matches board Zobrist hash");
@@ -124,10 +131,10 @@ static void test_uci_fen_parsing(void) {
     /* 2. KiwiPete Complex Position FEN */
     const char* kiwipete_fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1pw1PN2/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
     suppress_stdout();
-    ok = octopus_fen_parse(kiwipete_fen, &brd, &st);
+    ok = octopus_set_board_fen(kiwipete_fen, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses KiwiPete complex benchmark position FEN");
+    ASSERT_TEST(ok, "octopus_set_board_fen parses KiwiPete complex benchmark position FEN");
     ASSERT_TEST(st.castling_rights == (CASTLE_WK_MASK | CASTLE_WQ_MASK | CASTLE_BK_MASK | CASTLE_BQ_MASK),
                 "KiwiPete FEN sets all 4 castling rights bits");
     ASSERT_TEST(octopus_board_check(&brd), "KiwiPete position passes dual-perspective board check");
@@ -135,22 +142,22 @@ static void test_uci_fen_parsing(void) {
     /* 3. En-Passant Active Square FEN */
     const char* ep_fen = "rnbqkbnr/ppppp1pp/8/8/4Pp2/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
     suppress_stdout();
-    ok = octopus_fen_parse(ep_fen, &brd, &st);
+    ok = octopus_set_board_fen(ep_fen, &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(ok, "octopus_fen_parse parses active en-passant square FEN");
+    ASSERT_TEST(ok, "octopus_set_board_fen parses active en-passant square FEN");
     ASSERT_TEST(st.en_passant_sq == SQ_E3, "En-passant target square correctly mapped to SQ_E3");
 
     /* 4. Invalid FEN Error Handling */
     suppress_stdout();
-    bool err1 = octopus_fen_parse(NULL, &brd, &st);
-    bool err2 = octopus_fen_parse("", &brd, &st);
-    bool err3 = octopus_fen_parse("invalid_fen_format", &brd, &st);
+    bool err1 = octopus_set_board_fen(NULL, &brd, &st);
+    bool err2 = octopus_set_board_fen("", &brd, &st);
+    bool err3 = octopus_set_board_fen("invalid_fen_format", &brd, &st);
     restore_stdout();
 
-    ASSERT_TEST(err1 == false, "octopus_fen_parse rejects NULL input string");
-    ASSERT_TEST(err2 == false, "octopus_fen_parse rejects empty input string");
-    ASSERT_TEST(err3 == false, "octopus_fen_parse rejects malformed input string");
+    ASSERT_TEST(err1 == false, "octopus_set_board_fen rejects NULL input string");
+    ASSERT_TEST(err2 == false, "octopus_set_board_fen rejects empty input string");
+    ASSERT_TEST(err3 == false, "octopus_set_board_fen rejects malformed input string");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -170,6 +177,8 @@ static void test_uci_setoption(void) {
     octopus_uci_cmd_setoption("name Hash value 512");
     restore_stdout();
     ASSERT_TEST(opts->hash_size_mb == 512, "setoption successfully updates Hash size to 512 MB");
+    ASSERT_TEST(tt_num_buckets > 0, "Main TT buckets allocated after Hash setoption");
+    ASSERT_TEST(qtt_num_buckets > 0, "QTT buckets allocated after Hash setoption");
 
     suppress_stdout();
     octopus_uci_cmd_setoption("name Threads value 32");
@@ -249,21 +258,20 @@ static void test_uci_command_dispatch(void) {
     restore_stdout();
     ASSERT_TEST(octopus_board_check(&state->current_board), "Position setup with FEN and move list retains board validity");
 
-    /* 4. Search Dispatch & Token-Reflecting Unknown Command / Parameter Handling
-     * Language-Decoupled Audit: Verifies state invariants and query catalog via literals_get_str() */
+    /* 4. Direct X-Macro Table Parser Invariant Audit */
     suppress_stdout();
-    octopus_uci_execute_line("go");
-    octopus_uci_execute_line("go perft 3");
-    octopus_uci_execute_line("go eval");
-    octopus_uci_execute_line("go to-infinity-and-beyond");
-    octopus_uci_execute_line("what do you mean?");
-    octopus_uci_execute_line("stop now");
+    octopus_uci_parse_line("go");
+    octopus_uci_parse_line("go perft 3");
+    octopus_uci_parse_line("go eval");
+    octopus_uci_parse_line("go to-infinity-and-beyond");
+    octopus_uci_parse_line("what do you mean?");
+    octopus_uci_parse_line("stop now");
     restore_stdout();
-    
+
     /* Verify string table accessors remain valid for active localization catalog */
     const char* unknown_cmd_pattern = literals_get_str(STR_UCI_UNKNOWN_COMMAND);
     const char* unknown_param_pattern = literals_get_str(STR_UCI_UNKNOWN_PARAMETER);
-    
+
     ASSERT_TEST(unknown_cmd_pattern != NULL && strlen(unknown_cmd_pattern) > 0,
                 "literals_get_str(STR_UCI_UNKNOWN_COMMAND) returns valid catalog pattern");
     ASSERT_TEST(unknown_param_pattern != NULL && strlen(unknown_param_pattern) > 0,

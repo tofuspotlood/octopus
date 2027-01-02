@@ -133,9 +133,10 @@ typedef struct board_s {
     bitboard all_attacks_white;
     bitboard all_attacks_black;
 
-    /* 8. Dynamic Pin & Hash Metadata */
+    /* 8. Dynamic Pin, Checker & Hash Metadata */
     bitboard pinned_pieces;
     bitboard pin_ray[64];
+    bitboard checkers;
     bitboard zobrist;
 
     /* 9. MovePicker Generator State Mask */

@@ -12,8 +12,9 @@ DEFINE_STR(STR_CLI_USAGE_HELP,
            "  -h, --help               Display this help message and exit\n"
            "  -v, --version            Display engine version and author information\n"
            "      --uci                Launch interactive Universal Chess Interface (UCI) gateway\n"
+           "      --nnue-file <path>   Specify path to external NNUE binary weights file (.nnue/.bin)\n"
            "      --eval-diag          Run NNUE evaluation diagnostic suite\n"
-           "      --eval-weights <path> Specify path to NNUE binary weights file\n"
+           "      --eval-weights <path> [Deprecated] Specify path to NNUE binary weights file\n"
            "      --load-dataset <path> Ingest and verify position evaluation dataset (.binpack)\n"
            "      --verify-state       Run structural invariant checks on board state\n"
            "      --perft <depth>      Execute perft move generation benchmark to specified depth\n")
@@ -65,6 +66,52 @@ DEFINE_STR(STR_EVAL_DATASET_SUMMARY,
 DEFINE_STR(STR_EVAL_DATASET_FAIL,
            "[ERROR] Failed to read or parse position dataset '%s'.\n")
 
+/* NNUE Weight Loading & Verification Gateway Strings */
+DEFINE_STR(STR_UCI_ERROR_NNUE_SEARCH_ACTIVE,
+           "info string Error: Cannot change NNUEFile while search is active\n")
+
+DEFINE_STR(STR_CLI_ERROR_NNUE_SEARCH_ACTIVE,
+           "[ERROR] Cannot load NNUE weights while search is active.\n")
+
+DEFINE_STR(STR_UCI_ERROR_NNUE_FILE_NOT_FOUND,
+           "info string Error: NNUE file '%s' not found or inaccessible\n")
+
+DEFINE_STR(STR_CLI_ERROR_NNUE_FILE_NOT_FOUND,
+           "[ERROR] NNUE file '%s' not found or inaccessible.\n")
+
+DEFINE_STR(STR_UCI_ERROR_NNUE_FILE_SIZE,
+           "info string Error: NNUE file '%s' size mismatch (%ld bytes, expected %ld bytes)\n")
+
+DEFINE_STR(STR_CLI_ERROR_NNUE_FILE_SIZE,
+           "[ERROR] NNUE file '%s' size mismatch (%ld bytes, expected %ld bytes).\n")
+
+DEFINE_STR(STR_UCI_ERROR_NNUE_VERIFY_DENSITY,
+           "info string Error: NNUE file '%s' failed Area A density check (non-zero ratio: %.2f%% < 10.00%%)\n")
+
+DEFINE_STR(STR_CLI_ERROR_NNUE_VERIFY_DENSITY,
+           "[ERROR] NNUE file '%s' failed Area A density check (non-zero ratio: %.2f%% < 10.00%%).\n")
+
+DEFINE_STR(STR_UCI_ERROR_NNUE_VERIFY_FAIL,
+           "info string Error: Candidate NNUE file '%s' failed positional accuracy verification\n")
+
+DEFINE_STR(STR_CLI_ERROR_NNUE_VERIFY_FAIL,
+           "[ERROR] Candidate NNUE file '%s' failed verification. Reverting to active weight set.\n")
+
+DEFINE_STR(STR_UCI_NNUE_LOAD_SUCCESS,
+           "info string NNUE file '%s' successfully loaded and passed verification\n")
+
+DEFINE_STR(STR_CLI_NNUE_LOAD_SUCCESS,
+           "[SUCCESS] NNUE file '%s' successfully loaded and passed verification.\n")
+
+DEFINE_STR(STR_CLI_NNUE_STARTUP_FOUND_DEFAULT,
+           "[INFO] Found default NNUE weights at '%s'. Loading and verifying...\n")
+
+DEFINE_STR(STR_CLI_NNUE_STARTUP_FALLBACK_BASELINE,
+           "[INFO] Default 'octopus.nnue' failed verification. Falling back to hard-coded baseline weights.\n")
+
+DEFINE_STR(STR_CLI_NNUE_STARTUP_BASELINE_ACTIVE,
+           "[INFO] No external NNUE file specified or found. Using hard-coded default baseline weights.\n")
+
 /* State Verification Strings */
 DEFINE_STR(STR_STATE_VERIFY_START,
            "[INFO] Running Board State Structural Verification...\n")
@@ -103,6 +150,21 @@ DEFINE_STR(STR_UCI_GO_PERFT_START,
 DEFINE_STR(STR_UCI_GO_EVAL_START,
            "[INFO] Running Layer 5 HalfKAv2_hm NNUE evaluation...\n")
 
+DEFINE_STR(STR_UCI_INFO_LINE,
+           "info depth %d seldepth %d score cp %d nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_INFO_MATE_LINE,
+           "info depth %d seldepth %d score mate %d nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_INFO_LOWERBOUND_LINE,
+           "info depth %d seldepth %d score cp %d lowerbound nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_INFO_UPPERBOUND_LINE,
+           "info depth %d seldepth %d score cp %d upperbound nodes %llu nps %llu time %lld pv %s\n")
+
+DEFINE_STR(STR_UCI_BESTMOVE,
+           "bestmove %s\n")
+
 /* UCI Option Lines */
 DEFINE_STR(STR_OPTION_HASH,
            "option name Hash type spin default 32 min 1 max 131072\n")
@@ -121,3 +183,12 @@ DEFINE_STR(STR_OPTION_BOOK_DEPTH,
 
 DEFINE_STR(STR_OPTION_UCI_CHESS960,
            "option name UCI_Chess960 type check default false\n")
+
+DEFINE_STR(STR_OPTION_MOVE_OVERHEAD,
+           "option name Move Overhead type spin default 10 min 0 max 5000\n")
+
+DEFINE_STR(STR_OPTION_EVAL_FILE,
+           "option name EvalFile type string default <empty>\n")
+
+DEFINE_STR(STR_OPTION_NNUE_FILE,
+           "option name NNUEFile type string default <empty>\n")

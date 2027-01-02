@@ -1,5 +1,5 @@
 /* ========================================================================= */
-/* src/tests/test_eval.c - Layer 5: HalfKAv2_hm NNUE Evaluation Unit Tests   */
+/* src/tests/test_eval.c - Layer 5b: NNUE Evaluation Wrapper Unit Tests     */
 /* Project: Octopus Ecosystem / OctoPSSP Search Kernel                      */
 /* Standard: C11 (-std=c11)                                                  */
 /* ========================================================================= */
@@ -10,7 +10,6 @@
 #include <stdint.h>
 #include <string.h>
 #include <assert.h>
-#include <stdalign.h>
 
 #include "types.h"
 #include "state_info.h"
@@ -32,106 +31,103 @@ static int tests_passed = 0;
         } \
     } while (0)
 
-/* ------------------------------------------------------------------------- */
-/* Test Suite 1: Memory Layout & 64-Byte Cache-Line Alignment Invariants    */
-/* ------------------------------------------------------------------------- */
-static void test_eval_memory_alignment(void) {
-    printf("\n--- Test Suite 1: Memory Layout & Cache-Line Alignment Invariants ---\n");
+static void setup_startpos(board_t* brd) {
+    octopus_board_clear(brd);
 
-    ASSERT_TEST(sizeof(eval_accumulator_t) % 64 == 0,
-                "eval_accumulator_t structure is strictly 64-byte cache-line aligned");
-
-    ASSERT_TEST(alignof(eval_accumulator_t) >= 64,
-                "eval_accumulator_t alignment attribute is >= 64 bytes");
-
-    ASSERT_TEST(sizeof(HalfKAv2_NNUEWeights) % 64 == 0,
-                "HalfKAv2_NNUEWeights structure is strictly 64-byte cache-line aligned");
-
-    ASSERT_TEST(alignof(HalfKAv2_NNUEWeights) >= 64,
-                "HalfKAv2_NNUEWeights alignment attribute is >= 64 bytes");
-
-    ASSERT_TEST(EVAL_ACCUMULATOR_SIZE == 256,
-                "EVAL_ACCUMULATOR_SIZE dimension constant is 256");
-
-    ASSERT_TEST(K_BUCKETS_V2 == 32,
-                "K_BUCKETS_V2 dimension constant is 32 (HalfKAv2_hm factorizer)");
-
-    ASSERT_TEST(EVAL_FEATURE_SIZE == (768 * K_BUCKETS_V2),
-                "EVAL_FEATURE_SIZE matches 768 x 32 factorized feature inputs");
-}
-
-/* ------------------------------------------------------------------------- */
-/* Test Suite 2: Step Quantization Bitmasking Invariants                     */
-/* ------------------------------------------------------------------------- */
-static void test_eval_quantization_mask(void) {
-    printf("\n--- Test Suite 2: MTD(f) Score Step Quantization Masking ---\n");
-
-    int16_t raw_pos = 15;
-    int16_t quantized_pos = raw_pos & ~0x03;
-    ASSERT_TEST(quantized_pos == 12, "Step quantization maps +15 to +12");
-    ASSERT_TEST((quantized_pos & 0x03) == 0, "Step quantization zeroes lower 2 bits (+15)");
-
-    int16_t raw_neg = -7;
-    int16_t quantized_neg = raw_neg & ~0x03;
-    ASSERT_TEST(quantized_neg == -8, "Step quantization maps -7 to -8");
-    ASSERT_TEST((quantized_neg & 0x03) == 0, "Step quantization zeroes lower 2 bits (-7)");
-
-    int16_t raw_zero = 0;
-    int16_t quantized_zero = raw_zero & ~0x03;
-    ASSERT_TEST(quantized_zero == 0, "Step quantization maps 0 to 0");
-    ASSERT_TEST((quantized_zero & 0x03) == 0, "Step quantization zeroes lower 2 bits (0)");
-}
-
-/* ------------------------------------------------------------------------- */
-/* Test Suite 3: HalfKAv2_hm Factorizer Lookup Macro Bounds                  */
-/* ------------------------------------------------------------------------- */
-static void test_eval_factorizer_macro_bounds(void) {
-    printf("\n--- Test Suite 3: HalfKAv2_hm Factorizer Indexing Macro Bounds ---\n");
-
-    /* Verify macro expansion logic across square, piece, and king-bucket domains */
-    bool bounds_valid = true;
-    for (int king_sq = 0; king_sq < 64; ++king_sq) {
-        for (int piece = 0; piece < 14; ++piece) {
-            for (int sq = 0; sq < 64; ++sq) {
-                /* Evaluate macro expansion expression */
-                uint32_t idx = HALFKA_V2_ORIENTED_INDEX(sq, piece, king_sq);
-                (void)idx;
-            }
-        }
+    /* White pieces */
+    octopus_board_set_piece(brd, SQ_A1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_B1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_C1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_D1, PIECE_TYPE_QUEEN,  COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_E1, PIECE_TYPE_KING,   COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_F1, PIECE_TYPE_BISHOP, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_G1, PIECE_TYPE_KNIGHT, COLOR_WHITE);
+    octopus_board_set_piece(brd, SQ_H1, PIECE_TYPE_ROOK,   COLOR_WHITE);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A2 + file, PIECE_TYPE_PAWN, COLOR_WHITE);
     }
-    ASSERT_TEST(bounds_valid, "HALFKA_V2_ORIENTED_INDEX macro evaluates cleanly across 64x14x64 domains");
+
+    /* Black pieces */
+    octopus_board_set_piece(brd, SQ_A8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_B8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_C8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_D8, PIECE_TYPE_QUEEN,  COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_E8, PIECE_TYPE_KING,   COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_F8, PIECE_TYPE_BISHOP, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_G8, PIECE_TYPE_KNIGHT, COLOR_BLACK);
+    octopus_board_set_piece(brd, SQ_H8, PIECE_TYPE_ROOK,   COLOR_BLACK);
+    for (int file = 0; file < 8; file++) {
+        octopus_board_set_piece(brd, SQ_A7 + file, PIECE_TYPE_PAWN, COLOR_BLACK);
+    }
 }
 
 /* ------------------------------------------------------------------------- */
-/* Test Suite 4: State Frame & Diagnostic Parity Interface Verification      */
+/* Test Suite 1: Material & Position Differential Sensitivity               */
 /* ------------------------------------------------------------------------- */
-static void test_eval_diagnostic_interface(void) {
-    printf("\n--- Test Suite 4: Diagnostic Self-Test & Perspective Parity ---\n");
+static void test_eval_differential_sensitivity(void) {
+    printf("\n--- Test Suite 1: Material & Position Differential Sensitivity ---\n");
+
+    board_t brd_bare, brd_queen, brd_start, brd_start_no_bq;
+    state_info_t st;
+    octopssp_state_init(&st);
+
+    /* 1. Endgame Differential: Bare Kings vs Bare Kings + White Queen on d1 */
+    octopus_board_clear(&brd_bare);
+    octopus_board_set_piece(&brd_bare, SQ_E1, PIECE_TYPE_KING, COLOR_WHITE);
+    octopus_board_set_piece(&brd_bare, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
+    int16_t score_bare = octopssp_eval_position_white(&brd_bare, &st);
+
+    octopus_board_clear(&brd_queen);
+    octopus_board_set_piece(&brd_queen, SQ_E1, PIECE_TYPE_KING, COLOR_WHITE);
+    octopus_board_set_piece(&brd_queen, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
+    octopus_board_set_piece(&brd_queen, SQ_D1, PIECE_TYPE_QUEEN, COLOR_WHITE);
+    int16_t score_queen = octopssp_eval_position_white(&brd_queen, &st);
+
+    /* 2. Middlegame Differential: Full Startpos vs Startpos with Black Queen removed */
+    setup_startpos(&brd_start);
+    int16_t score_start = octopssp_eval_position_white(&brd_start, &st);
+
+    setup_startpos(&brd_start_no_bq);
+    octopus_board_set_piece(&brd_start_no_bq, SQ_D8, PIECE_TYPE_NONE, COLOR_NONE);
+    int16_t score_start_no_bq = octopssp_eval_position_white(&brd_start_no_bq, &st);
+
+    ASSERT_TEST(score_queen > score_bare, "Adding White Queen strictly increases score over bare kings");
+    ASSERT_TEST(score_start_no_bq > score_start, "Removing Black Queen from startpos strictly increases White score");
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test Suite 2: Non-Zero Perspective Parity & Dual-POV Inversion           */
+/* ------------------------------------------------------------------------- */
+static void test_eval_perspective_parity(void) {
+    printf("\n--- Test Suite 2: Non-Zero Perspective Parity & Dual-POV Inversion ---\n");
 
     board_t brd;
     state_info_t st;
-
     octopus_board_clear(&brd);
     octopssp_state_init(&st);
 
-    octopus_board_set_piece(&brd, SQ_E1, PIECE_TYPE_KING, COLOR_WHITE);
-    octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING, COLOR_BLACK);
-    octopus_board_set_piece(&brd, SQ_E2, PIECE_TYPE_PAWN, COLOR_WHITE);
+    /* Asymmetric material position (White: K+Q+2R, Black: K) */
+    octopus_board_set_piece(&brd, SQ_E1, PIECE_TYPE_KING,  COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_D1, PIECE_TYPE_QUEEN, COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_A1, PIECE_TYPE_ROOK,  COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_H1, PIECE_TYPE_ROOK,  COLOR_WHITE);
+    octopus_board_set_piece(&brd, SQ_E8, PIECE_TYPE_KING,  COLOR_BLACK);
 
-    int16_t score_white = octopssp_eval_position_white(&brd, &st);
-    ASSERT_TEST((score_white & 0x03) == 0, "octopssp_eval_position_white returns step-quantized score");
-
-    int16_t score_black = octopssp_eval_position_black(&brd, &st);
-    ASSERT_TEST((score_black & 0x03) == 0, "octopssp_eval_position_black returns step-quantized score");
-
+    int16_t score_w = octopssp_eval_position_white(&brd, &st);
+    int16_t score_b = octopssp_eval_position_black(&brd, &st);
     int16_t score_side_w = octopssp_eval_position_side(&brd, &st, COLOR_WHITE);
     int16_t score_side_b = octopssp_eval_position_side(&brd, &st, COLOR_BLACK);
-    ASSERT_TEST(score_side_w == score_white, "octopssp_eval_position_side(COLOR_WHITE) matches octopssp_eval_position_white");
-    ASSERT_TEST(score_side_b == score_black, "octopssp_eval_position_side(COLOR_BLACK) matches octopssp_eval_position_black");
-    ASSERT_TEST(score_side_w == -score_side_b, "Dual-perspective POV score sign inversion holds (White POV == -Black POV)");
 
-    bool parity = octopssp_eval_verify_accumulator(&brd, &st);
-    ASSERT_TEST(parity == true, "octopssp_eval_verify_accumulator succeeds on initial board state");
+    /* Gate 1: Non-Zero Prerequisite Gate */
+    ASSERT_TEST(score_w != 0, "White perspective evaluation score is strictly non-zero");
+    ASSERT_TEST(score_b != 0, "Black perspective evaluation score is strictly non-zero");
+
+    /* Gate 2: Dispatcher Routine Parity */
+    ASSERT_TEST(score_side_w == score_w, "octopssp_eval_position_side(COLOR_WHITE) matches octopssp_eval_position_white");
+    ASSERT_TEST(score_side_b == score_b, "octopssp_eval_position_side(COLOR_BLACK) matches octopssp_eval_position_black");
+
+    /* Gate 3: Dual-Perspective Sign Inversion */
+    ASSERT_TEST(score_side_w == -score_side_b, "Dual-perspective POV score sign inversion holds (score_w == -score_b != 0)");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -139,15 +135,14 @@ static void test_eval_diagnostic_interface(void) {
 /* ------------------------------------------------------------------------- */
 int main(void) {
     printf("=================================================================\n");
-    printf(" OctoPSSP Layer 5 HalfKAv2_hm NNUE Evaluation Unit Test Suite   \n");
+    printf(" OctoPSSP Layer 5b NNUE Evaluation Wrapper Unit Test Suite       \n");
     printf("=================================================================\n");
 
-    octopssp_eval_init(NULL);
+    bool init_ok = octopssp_eval_init();
+    ASSERT_TEST(init_ok == true, "octopssp_eval_init() initializes default baseline weights");
 
-    test_eval_memory_alignment();
-    test_eval_quantization_mask();
-    test_eval_factorizer_macro_bounds();
-    test_eval_diagnostic_interface();
+    test_eval_differential_sensitivity();
+    test_eval_perspective_parity();
 
     printf("\n=================================================================\n");
     printf(" Test Results: %d / %d tests passed (%s)\n",

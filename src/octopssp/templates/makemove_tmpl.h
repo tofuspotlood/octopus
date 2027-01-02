@@ -39,11 +39,18 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
     st->halfmove_clock  = prev_st ? (prev_st->halfmove_clock + 1) : 0;
     st->game_ply        = prev_st ? (prev_st->game_ply + 1) : 0;
     st->plies_from_null = prev_st ? (prev_st->plies_from_null + 1) : 0;
+
+    /* Here-be-dragons: Caller responsibility to ensure prev_st is properly set; falling back to 0ULL guarantees Zobrist desynchronization downstream. */
     st->zobrist         = prev_st ? prev_st->zobrist : 0ULL;
     st->pawn_key        = prev_st ? prev_st->pawn_key : 0ULL;
     st->non_pawn_key    = prev_st ? prev_st->non_pawn_key : 0ULL;
     st->captured_piece  = PIECE_TYPE_NONE;
     st->dirty_log.dirty_num = 0;
+
+    /* Clear previous en-passant key from inherited Zobrist hash if active */
+    if (prev_st && prev_st->en_passant_sq < 64) {
+        st->zobrist ^= zobrist.ep_file[prev_st->en_passant_sq % 8];
+    }
 
     /* 2. Integrated Capture Processing (Pawn & Queen Fast-Paths + Explicit Guard Binary Tree) */
     square_t cap_sq = to_sq;
@@ -58,6 +65,8 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         brd->file_pieces ^= file_lomask[cap_sq];
         brd->a1h8_pieces ^= a1h8_lomask[cap_sq];
         brd->a8h1_pieces ^= a8h1_lomask[cap_sq];
+
+        st->zobrist ^= zobrist.psq[OPPONENT_COLOR_VAL][PIECE_TYPE_PAWN - 1][cap_sq];
     } else if (to_bb & brd->OPPONENT(all_pieces)) {
         st->halfmove_clock = 0;
         brd->OPPONENT(all_pieces) ^= to_bb;
@@ -81,6 +90,8 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
             st->captured_piece = PIECE_TYPE_ROOK;
             brd->OPPONENT(rooks) ^= to_bb;
         }
+
+        st->zobrist ^= zobrist.psq[OPPONENT_COLOR_VAL][st->captured_piece - 1][cap_sq];
     }
 
     /* 3. Integrated Primary Piece Movement & Promotion Handling */
@@ -114,6 +125,9 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         }
 
         brd->PLAYER(all_pieces) ^= from_to_bb;
+
+        st->zobrist ^= zobrist.psq[PLAYER_COLOR_VAL][moving_piece - 1][from_sq] ^
+                       zobrist.psq[PLAYER_COLOR_VAL][moving_piece - 1][to_sq];
 
         st->dirty_log.piece[0] = moving_piece;
         st->dirty_log.from_sq[0] = from_sq;
@@ -150,6 +164,9 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
 
         brd->PLAYER(all_pieces) ^= from_to_bb;
 
+        st->zobrist ^= zobrist.psq[PLAYER_COLOR_VAL][PIECE_TYPE_PAWN - 1][from_sq] ^
+                       zobrist.psq[PLAYER_COLOR_VAL][promo_piece - 1][to_sq];
+
         st->dirty_log.piece[0] = PIECE_TYPE_PAWN;
         st->dirty_log.from_sq[0] = from_sq;
         st->dirty_log.to_sq[0] = SQ_NONE;
@@ -181,6 +198,9 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         st->dirty_log.from_sq[1] = rfrom;
         st->dirty_log.to_sq[1] = rto;
         st->dirty_log.dirty_num = 2;
+
+        st->zobrist ^= zobrist.psq[PLAYER_COLOR_VAL][PIECE_TYPE_ROOK - 1][rfrom] ^
+                       zobrist.psq[PLAYER_COLOR_VAL][PIECE_TYPE_ROOK - 1][rto];
     } else if (flags == FLAG_CASTLE_LONG) {
         square_t rfrom = PLAYER(ROOK_FROM_LONG), rto = PLAYER(ROOK_TO_LONG);
         bitboard_t r_bb = (1ULL << rfrom) | (1ULL << rto);
@@ -194,6 +214,9 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         st->dirty_log.from_sq[1] = rfrom;
         st->dirty_log.to_sq[1] = rto;
         st->dirty_log.dirty_num = 2;
+
+        st->zobrist ^= zobrist.psq[PLAYER_COLOR_VAL][PIECE_TYPE_ROOK - 1][rfrom] ^
+                       zobrist.psq[PLAYER_COLOR_VAL][PIECE_TYPE_ROOK - 1][rto];
     }
 
     /* 5. Double Pawn Push En Passant Target */
@@ -201,6 +224,7 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
         int diff = (int)to_sq - (int)from_sq;
         if (diff == 16 || diff == -16) {
             st->en_passant_sq = (square_t)((from_sq + to_sq) / 2);
+            st->zobrist ^= zobrist.ep_file[st->en_passant_sq % 8];
         }
     }
 
@@ -222,5 +246,12 @@ void PLAYER(octopssp_make_move)(board_t* brd, uint16_t move, state_info_t* st, s
     }
 
     /* 7. Update Castling Rights Mask */
+    uint8_t old_castling = st->castling_rights;
     st->castling_rights &= (castling_rights_mask[from_sq] & castling_rights_mask[to_sq]);
+    if (st->castling_rights != old_castling) {
+        st->zobrist ^= zobrist.castling[old_castling] ^ zobrist.castling[st->castling_rights];
+    }
+
+    /* Synchronize master board Zobrist hash */
+    brd->zobrist = st->zobrist;
 }

@@ -19,6 +19,13 @@
 #define PLAYER(name)   CONCAT(name, PLAYER_COLOR)
 #define OPPONENT(name) CONCAT(name, OPPONENT_COLOR)
 
+/* Runtime color_t Enum Value Mapping Macros */
+#define COLOR_VAL_white COLOR_WHITE
+#define COLOR_VAL_black COLOR_BLACK
+
+#define PLAYER_COLOR_VAL   CONCAT(COLOR_VAL, PLAYER_COLOR)
+#define OPPONENT_COLOR_VAL CONCAT(COLOR_VAL, OPPONENT_COLOR)
+
 /* Directional pawn bitshift primitives */
 #define SHIFT_PAWN_PUSH_white(bb) ((bb) << 8)
 #define SHIFT_PAWN_PUSH_black(bb) ((bb) >> 8)

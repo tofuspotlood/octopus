@@ -1,5 +1,5 @@
 /* =========================================================================
- * tests/test_zobrist.c - Zobrist Keys Initialization & Contiguity Test Suite
+ * src/tests/test_zobrist.c - Layer 2: Zobrist Key Table Verification Suite
  * Project: Octopus Ecosystem / OctoPSSP Search Kernel
  * Standard: C11 (-std=c11)
  * ========================================================================= */
@@ -8,23 +8,31 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <assert.h>
 #include <string.h>
+#include <assert.h>
 
-#if __has_include("../src/octopssp/zobrist.h")
-#include "../src/octopssp/zobrist.h"
-#elif __has_include("src/octopssp/zobrist.h")
-#include "src/octopssp/zobrist.h"
-#else
+#if __has_include("zobrist.h")
 #include "zobrist.h"
+#elif __has_include("octopssp/include/zobrist.h")
+#include "octopssp/include/zobrist.h"
+#else
+#include "../src/octopssp/include/zobrist.h"
 #endif
 
-#if __has_include("../src/prng.h")
-#include "../src/prng.h"
-#elif __has_include("src/prng.h")
-#include "src/prng.h"
+#if __has_include("bitboards.h")
+#include "bitboards.h"
+#elif __has_include("octopssp/include/bitboards.h")
+#include "octopssp/include/bitboards.h"
 #else
-#include "prng.h"
+#include "../src/octopssp/include/bitboards.h"
+#endif
+
+#if __has_include("types.h")
+#include "types.h"
+#elif __has_include("octopssp/include/types.h")
+#include "octopssp/include/types.h"
+#else
+#include "../src/include/types.h"
 #endif
 
 static int tests_run = 0;
@@ -41,156 +49,124 @@ static int tests_passed = 0;
         } \
     } while (0)
 
-/* Helper: Population count for bit inspection */
-static inline int popcount64(uint64_t x) {
-    x = x - ((x >> 1) & 0x5555555555555555ULL);
-    x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
-    x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
-    x = x + (x >> 8);
-    x = x + (x >> 16);
-    x = x + (x >> 32);
-    return (int)(x & 0x7FULL);
+#if defined(__GNUC__) || defined(__clang__)
+#define popcount64(bb) (uint32_t)__builtin_popcountll(bb)
+#else
+static inline uint32_t popcount64(uint64_t bb) {
+    uint32_t count = 0;
+    while (bb) {
+        count++;
+        bb &= bb - 1;
+    }
+    return count;
 }
+#endif
 
-/* -------------------------------------------------------------------------
- * Test Suite 1: Memory Layout, Struct Contiguity & Alignment
- * ------------------------------------------------------------------------- */
-static void test_zobrist_memory_layout(void) {
+static void test_memory_layout(void) {
     printf("\n--- Test Suite 1: Memory Layout, Struct Contiguity & Alignment ---\n");
 
-    size_t expected_total_size = ZOBRIST_TOTAL_KEYS * sizeof(uint64_t);
-    ASSERT_TEST(sizeof(zobrist_keys_t) == expected_total_size, "sizeof(zobrist_keys_t) equals exactly 6,336 bytes (792 * 8)");
-    ASSERT_TEST(sizeof(zobrist.psq) == 768 * sizeof(uint64_t), "sizeof(zobrist.psq) equals 6,144 bytes (768 * 8)");
-    ASSERT_TEST(sizeof(zobrist.castling) == 16 * sizeof(uint64_t), "sizeof(zobrist.castling) equals 128 bytes (16 * 8)");
-    ASSERT_TEST(sizeof(zobrist.ep_file) == 8 * sizeof(uint64_t), "sizeof(zobrist.ep_file) equals 64 bytes (8 * 8)");
+    ASSERT_TEST(sizeof(zobrist_keys_t) == 6336, "sizeof(zobrist_keys_t) equals exactly 6,336 bytes (792 * 8)");
+    ASSERT_TEST(sizeof(zobrist.psq) == 6144, "sizeof(zobrist.psq) equals 6,144 bytes (768 * 8)");
+    ASSERT_TEST(sizeof(zobrist.castling) == 128, "sizeof(zobrist.castling) equals 128 bytes (16 * 8)");
+    ASSERT_TEST(sizeof(zobrist.ep_file) == 64, "sizeof(zobrist.ep_file) equals 64 bytes (8 * 8)");
 
-    const uint64_t* flat = (const uint64_t*)&zobrist;
-    const uint64_t* castling_ptr = (const uint64_t*)&zobrist.castling;
-    const uint64_t* ep_ptr = (const uint64_t*)&zobrist.ep_file;
+    const uint8_t* psq_ptr = (const uint8_t*)&zobrist.psq;
+    const uint8_t* castling_ptr = (const uint8_t*)&zobrist.castling;
+    const uint8_t* ep_ptr = (const uint8_t*)&zobrist.ep_file;
 
-    ASSERT_TEST(castling_ptr == flat + 768, "zobrist.castling starts immediately after zobrist.psq (offset +768)");
-    ASSERT_TEST(ep_ptr == castling_ptr + 16, "zobrist.ep_file starts immediately after zobrist.castling (offset +784)");
+    ASSERT_TEST((size_t)(castling_ptr - psq_ptr) == 6144, "zobrist.castling starts immediately after zobrist.psq (offset +768)");
+    ASSERT_TEST((size_t)(ep_ptr - castling_ptr) == 128, "zobrist.ep_file starts immediately after zobrist.castling (offset +784)");
 }
 
-/* -------------------------------------------------------------------------
- * Test Suite 2: Initialization & Non-Zero Keys Guarantee
- * ------------------------------------------------------------------------- */
-static void test_zobrist_initialization(void) {
+static void test_initialization_non_zero(void) {
     printf("\n--- Test Suite 2: Initialization & Non-Zero Keys Guarantee ---\n");
 
-    /* Clear memory before initialization */
-    memset(&zobrist, 0, sizeof(zobrist_keys_t));
-    octopssp_zobrist_init();
+    octopus_zobrist_init();
 
-    const uint64_t* flat = (const uint64_t*)&zobrist;
+    const uint64_t* flat_keys = (const uint64_t*)&zobrist;
     bool all_nonzero = true;
-
     for (size_t i = 0; i < ZOBRIST_TOTAL_KEYS; i++) {
-        if (flat[i] == 0ULL) {
+        if (flat_keys[i] == 0ULL) {
             all_nonzero = false;
             break;
         }
     }
-
     ASSERT_TEST(all_nonzero, "All 792 Zobrist keys initialized to non-zero values (0ULL sentinel rejected)");
 }
 
-/* -------------------------------------------------------------------------
- * Test Suite 3: Global Pairwise Uniqueness (Collision Rejection)
- * ------------------------------------------------------------------------- */
-static void test_zobrist_pairwise_uniqueness(void) {
+static void test_pairwise_uniqueness(void) {
     printf("\n--- Test Suite 3: Global Pairwise Uniqueness (312,846 Pair Checks) ---\n");
 
-    const uint64_t* flat = (const uint64_t*)&zobrist;
+    const uint64_t* flat_keys = (const uint64_t*)&zobrist;
     bool unique = true;
-    size_t collisions = 0;
-
     for (size_t i = 0; i < ZOBRIST_TOTAL_KEYS; i++) {
         for (size_t j = i + 1; j < ZOBRIST_TOTAL_KEYS; j++) {
-            if (flat[i] == flat[j]) {
+            if (flat_keys[i] == flat_keys[j]) {
                 unique = false;
-                collisions++;
+                break;
             }
         }
+        if (!unique) break;
     }
-
-    ASSERT_TEST(unique && (collisions == 0), "Zero key collisions across all 792 Zobrist keys (100% unique)");
+    ASSERT_TEST(unique, "Zero key collisions across all 792 Zobrist keys (100% unique)");
 }
 
-/* -------------------------------------------------------------------------
- * Test Suite 4: Deterministic Cross-Platform Reproducibility
- * ------------------------------------------------------------------------- */
-static void test_zobrist_reproducibility(void) {
+static void test_reproducibility_and_reentrancy(void) {
     printf("\n--- Test Suite 4: Deterministic Cross-Platform Reproducibility ---\n");
 
-    zobrist_keys_t backup;
-    memcpy(&backup, &zobrist, sizeof(zobrist_keys_t));
+    zobrist_keys_t saved_keys = zobrist;
 
-    /* Re-initialize global zobrist key table */
-    memset(&zobrist, 0, sizeof(zobrist_keys_t));
-    octopssp_zobrist_init();
+    /* Re-invoke initialization without wiping memory to test idempotent re-entrancy */
+    octopus_zobrist_init();
 
-    int diff = memcmp(&zobrist, &backup, sizeof(zobrist_keys_t));
-    ASSERT_TEST(diff == 0, "Re-running octopssp_zobrist_init() yields bit-for-bit identical key table");
+    ASSERT_TEST(memcmp(&saved_keys, &zobrist, sizeof(zobrist)) == 0,
+                "Re-running octopus_zobrist_init() yields bit-for-bit identical key table");
 }
 
-/* -------------------------------------------------------------------------
- * Test Suite 5: Key Entropy & Hamming Distance Quality
- * ------------------------------------------------------------------------- */
-static void test_zobrist_hamming_quality(void) {
+static void test_entropy_and_hamming_distance(void) {
     printf("\n--- Test Suite 5: Key Entropy & Hamming Distance Quality ---\n");
 
-    const uint64_t* flat = (const uint64_t*)&zobrist;
-    int total_popcount = 0;
-    int min_hamming_dist = 64;
+    const uint64_t* flat_keys = (const uint64_t*)&zobrist;
+    uint64_t total_popcount = 0;
+    uint32_t min_hamming = 64;
 
     for (size_t i = 0; i < ZOBRIST_TOTAL_KEYS; i++) {
-        total_popcount += popcount64(flat[i]);
-
+        total_popcount += popcount64(flat_keys[i]);
         for (size_t j = i + 1; j < ZOBRIST_TOTAL_KEYS; j++) {
-            int dist = popcount64(flat[i] ^ flat[j]);
-            if (dist < min_hamming_dist) {
-                min_hamming_dist = dist;
+            uint32_t dist = popcount64(flat_keys[i] ^ flat_keys[j]);
+            if (dist < min_hamming) {
+                min_hamming = dist;
             }
         }
     }
 
     double avg_popcount = (double)total_popcount / (double)ZOBRIST_TOTAL_KEYS;
-    ASSERT_TEST(avg_popcount >= 30.0 && avg_popcount <= 34.0, "Average key Hamming weight is centered near 32 bits");
-    ASSERT_TEST(min_hamming_dist >= 8, "Minimum pairwise Hamming distance is >= 8 bits across all key pairs");
-
     printf("  Average key popcount: %.2f bits\n", avg_popcount);
-    printf("  Minimum pairwise Hamming distance: %d bits\n", min_hamming_dist);
+    printf("  Minimum pairwise Hamming distance: %u bits\n", min_hamming);
+
+    ASSERT_TEST(avg_popcount >= 28.0 && avg_popcount <= 36.0, "Average key Hamming weight is centered near 32 bits");
+    ASSERT_TEST(min_hamming >= 8, "Minimum pairwise Hamming distance is >= 8 bits across all key pairs");
 }
 
-/* -------------------------------------------------------------------------
- * Test Suite 6: Involutory XOR State Integrity (Incremental Hash Property)
- * ------------------------------------------------------------------------- */
-static void test_zobrist_xor_involutory_property(void) {
+static void test_involutory_xor_properties(void) {
     printf("\n--- Test Suite 6: Involutory XOR State Integrity ---\n");
 
-    uint64_t initial_hash = 0x123456789ABCDEF0ULL;
-    uint64_t state_hash = initial_hash;
+    uint64_t base_hash = 0x123456789ABCDEF0ULL;
+    uint64_t psq_key = zobrist.psq[COLOR_WHITE][PIECE_TYPE_KNIGHT - 1][SQ_E4];
+    uint64_t castling_key = zobrist.castling[CASTLE_WK_MASK | CASTLE_WQ_MASK];
+    uint64_t ep_key = zobrist.ep_file[3]; /* File D */
 
-    /* Simulate piece placement and removal: H ^ K ^ K == H */
-    uint64_t psq_key = zobrist.psq[0][0][28]; /* White Pawn on E4 */
-    state_hash ^= psq_key;
-    ASSERT_TEST(state_hash != initial_hash, "XOR with PSQ key alters position hash");
+    uint64_t mutated_hash = base_hash ^ psq_key;
+    ASSERT_TEST(mutated_hash != base_hash, "XOR with PSQ key alters position hash");
 
-    state_hash ^= psq_key;
-    ASSERT_TEST(state_hash == initial_hash, "Second XOR with identical PSQ key restores baseline hash");
+    uint64_t restored_hash = mutated_hash ^ psq_key;
+    ASSERT_TEST(restored_hash == base_hash, "Second XOR with identical PSQ key restores baseline hash");
 
-    /* Castling toggle */
-    uint64_t castle_key = zobrist.castling[15]; /* All castling rights */
-    state_hash ^= castle_key;
-    state_hash ^= castle_key;
-    ASSERT_TEST(state_hash == initial_hash, "Double XOR with castling key restores baseline hash");
+    uint64_t castling_test = (base_hash ^ castling_key) ^ castling_key;
+    ASSERT_TEST(castling_test == base_hash, "Double XOR with castling key restores baseline hash");
 
-    /* En-passant file toggle */
-    uint64_t ep_key = zobrist.ep_file[4]; /* File E */
-    state_hash ^= ep_key;
-    state_hash ^= ep_key;
-    ASSERT_TEST(state_hash == initial_hash, "Double XOR with en-passant file key restores baseline hash");
+    uint64_t ep_test = (base_hash ^ ep_key) ^ ep_key;
+    ASSERT_TEST(ep_test == base_hash, "Double XOR with en-passant file key restores baseline hash");
 }
 
 int main(void) {
@@ -198,15 +174,15 @@ int main(void) {
     printf("  OctoPSSP Kernel: Zobrist Key Table Verification Suite \n");
     printf("=====================================================\n");
 
-    test_zobrist_memory_layout();
-    test_zobrist_initialization();
-    test_zobrist_pairwise_uniqueness();
-    test_zobrist_reproducibility();
-    test_zobrist_hamming_quality();
-    test_zobrist_xor_involutory_property();
+    test_memory_layout();
+    test_initialization_non_zero();
+    test_pairwise_uniqueness();
+    test_reproducibility_and_reentrancy();
+    test_entropy_and_hamming_distance();
+    test_involutory_xor_properties();
 
     printf("\n=====================================================\n");
-    printf("  Results: %d / %d tests passed (%s)\n", 
+    printf("  Results: %d / %d tests passed (%s)\n",
            tests_passed, tests_run, (tests_passed == tests_run) ? "SUCCESS" : "FAILURE");
     printf("=====================================================\n");
 

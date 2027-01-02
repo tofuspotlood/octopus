@@ -73,7 +73,7 @@
 #include "../templates/unmakemove_tmpl.h"
 #endif
 
-bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, const state_info_t* st) {
+bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move) {
     if (!brd || move == MOVE_NONE) return false;
 
     square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
@@ -84,12 +84,12 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     bitboard_t king_bb = brd->PLAYER(king);
     square_t   king_sq = king_bb ? (square_t)octopssp_tzcnt_u64(king_bb) : SQ_NONE;
 
-    /* Active pin state: strictly use st frame when available, falling back to board_t only when st is NULL */
-    bitboard_t active_pinned = st ? st->pinned_pieces : brd->pinned_pieces;
-    bitboard_t active_pin_ray = st ? st->pin_ray[from_sq] : brd->pin_ray[from_sq];
+    /* Active pin & check state read directly from board_t */
+    bitboard_t active_pinned  = brd->pinned_pieces;
+    bitboard_t active_pin_ray = brd->pin_ray[from_sq];
 
     /* Fast Path (~90% of moves): Unpinned piece, not in check, not en passant, not king move */
-    if (from_sq != king_sq && (!st || !st->checkers) && flags != FLAG_EN_PASSANT) {
+    if (from_sq != king_sq && !brd->checkers && flags != FLAG_EN_PASSANT) {
         if (!(from_bb & active_pinned)) {
             return false;
         }
@@ -190,7 +190,7 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
 #include "../templates/unmakemove_tmpl.h"
 #endif
 
-bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, const state_info_t* st) {
+bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move) {
     if (!brd || move == MOVE_NONE) return false;
 
     square_t from_sq = (square_t)UNPACK_MOVE_FROM(move);
@@ -201,12 +201,12 @@ bool PLAYER(octopssp_leaves_king_in_check)(const board_t* brd, uint16_t move, co
     bitboard_t king_bb = brd->PLAYER(king);
     square_t   king_sq = king_bb ? (square_t)octopssp_tzcnt_u64(king_bb) : SQ_NONE;
 
-    /* Active pin state: strictly use st frame when available, falling back to board_t only when st is NULL */
-    bitboard_t active_pinned = st ? st->pinned_pieces : brd->pinned_pieces;
-    bitboard_t active_pin_ray = st ? st->pin_ray[from_sq] : brd->pin_ray[from_sq];
+    /* Active pin & check state read directly from board_t */
+    bitboard_t active_pinned  = brd->pinned_pieces;
+    bitboard_t active_pin_ray = brd->pin_ray[from_sq];
 
     /* Fast Path (~90% of moves): Unpinned piece, not in check, not en passant, not king move */
-    if (from_sq != king_sq && (!st || !st->checkers) && flags != FLAG_EN_PASSANT) {
+    if (from_sq != king_sq && !brd->checkers && flags != FLAG_EN_PASSANT) {
         if (!(from_bb & active_pinned)) {
             return false;
         }

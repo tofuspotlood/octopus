@@ -9,21 +9,17 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
-#if __has_include("types.h")
 #include "types.h"
-#elif __has_include("octopssp/include/types.h")
-#include "octopssp/include/types.h"
-#else
-#include "../types.h"
-#endif
-
-#if __has_include("state_info.h")
 #include "state_info.h"
-#elif __has_include("octopssp/include/state_info.h")
-#include "octopssp/include/state_info.h"
-#else
-#include "../state_info.h"
+
+/* Castling Rights Bitfield Masks */
+#ifndef CASTLE_WK_MASK
+#define CASTLE_WK_MASK 1U
+#define CASTLE_WQ_MASK 2U
+#define CASTLE_BK_MASK 4U
+#define CASTLE_BQ_MASK 8U
 #endif
 
 /* Resets board_t struct to a completely empty state */
@@ -43,5 +39,20 @@ void octopus_board_update_pins(board_t* brd, color_t side);
  * occupancies, attacks, pins, and king counts.
  * Returns true if board_t is 100% internally consistent, false otherwise. */
 bool octopus_board_check(const board_t* brd);
+
+/* Parses a complete FEN string into board_t and state_info_t, initializing piece occupancies,
+ * active side to move, castling rights, en-passant square, halfmove clock, game ply, and Zobrist key.
+ * Returns true if the board position is structurally valid and both kings are present. */
+bool octopus_set_board_fen(const char* fen_str, board_t* brd, state_info_t* st);
+
+/* Exports internal board_t and state_info_t state back into a standard FEN string buffer. */
+void octopus_get_board_fen(const board_t* brd, const state_info_t* st, char* out_buf, size_t buf_len);
+
+/* Extracts piece type and oriented square relative to perspective */
+uint8_t octopus_get_oriented_piece_and_sq(const board_t* brd, square_t sq, color_t perspective, square_t* out_sq);
+
+/* Converts a packed 16-bit move_t into standard UCI coordinate notation string (e.g., "e2e4", "a7a8q", "0000").
+ * out_str must point to a buffer of at least 6 bytes. */
+void octopus_move_to_uci_str(uint16_t move, char* out_str);
 
 #endif /* OCTOPSSP_CHESS_H */

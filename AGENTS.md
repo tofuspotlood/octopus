@@ -24,6 +24,10 @@ This document serves as the authoritative, binding directive for all human devel
 
 ## 3. Core Architectural Contracts & Layer Boundaries
 
+### Layer 1 & Layer 2 Domain Separation & Module Scope Contract
+* **Layer 1 Scope (Datatypes, History Stack & Macro DSL)**: Layer 1 (`src/include/types.h`, `src/octopssp/include/state_info.h`, `src/octopssp/macro_utils.h`) defines foundational primitive scalar aliases, fixed-width enumerations, search stack history frames (`state_info_t`), deferred NNUE change logs (`dirty_log_t`), and perspective token-concatenation macros. Layer 1 MUST NOT contain board manipulation or piece placement logic and MUST have ZERO dependencies on Layer 2 or higher headers.
+* **Layer 2 Scope (Bitboards, PRNG, Zobrist Hashes & Chess Helpers)**: Layer 2 (`src/octopssp/include/bitboards.h`, `src/octopssp/bitboards.c`, `src/include/prng.h`, `prng.c`, `src/octopssp/include/zobrist.h`, `zobrist.c`, `src/include/chess.h`, `src/chess.c`) encompasses 64-bit hardware bit manipulation intrinsics, zero-arithmetic rotated line-slicing vectors, 64-bit PRNG, 792 Zobrist keys, AND general chess board helpers (`octopus_board_clear`, `octopus_board_set_piece`, `octopus_board_update_attacks`, `octopus_board_update_pins`, `octopus_board_check`, `octopus_chess_parse_fen`, `octopus_get_oriented_piece_and_sq`). All board helper routines consuming bitboard operations, attack lookups, or line slicing belong strictly to Layer 2 to guarantee one-way top-down compilation hierarchy discipline.
+
 ### Layer 4 Pure State Machine Contract
 * **Strict Legal Board Position Invariant**: `octopssp_make_move` and `octopssp_unmake_move` MUST strictly receive 100% legal input board positions.
 * **Generalized Parameter & Pre-Condition Contract (Zero Critical-Path Bounds-Checking)**: Layer 4 functions serve as the raw computational engine of OctoPSSP (the F1 engine driving the search kernel). To maintain maximum execution throughput, Layer 4 MUST NOT perform parameter validation, bounds-checking, or sanity checks along its critical path. Layer 4 routines operate strictly on the guarantee that all input arguments—including scalar parameters, pointers to structures, `board_t` instances, and PACKED move bitfields (e.g., `from` and `to` square indices)—have been explicitly verified for structural correctness, domain validity, and completeness by caller layers *before* `octopssp_make_move` (or any Layer 4 routine) is invoked. Specifically, PACKED move square indices MUST map strictly to valid 0–63 board squares prior to entry, eliminating unnecessary conditional branching and bounds checks on Layer 4's critical path.
@@ -76,6 +80,14 @@ To uphold domain separation, higher layers (Layer 5 Evaluation, Layer 6 Search D
 
 ### Layer 6 Search Function Invariant
 * Main search functions (including `mtd_search`) MUST strictly be passed legal board positions to avoid recursive legality checking overhead.
+
+### Layer 6 Negamax Return Sign Inversion Guardrail
+* **Caller-Side Negation Mandate**: All recursive zero-window search calls MUST strictly enforce standard caller-side sign negation:
+  ```c
+  int16_t score = -OPPONENT(octopssp_mtd_search)(brd, &next_st, ss + 1, -(beta - 1), depth - 1);
+  ```
+* **Callee-Side Return Sign Inversion Strictly Forbidden**: Inverting return values prior to function return inside `mtd_search_tmpl.h`, Stage 4 qsearch, or helper templates (e.g., `return -best_score`, `return -tt_score`) is strictly **PROHIBITED**.
+* **TT & Return Value Perspective Parity**: All node exit points (`return best_score;`, `return tt_score;`, `return SCORE_DRAW;`, `-SCORE_MATE + ss->ply`) MUST return scores in the active node's local perspective. This guarantees exact 1:1 mathematical parity between the score stored in Transposition Tables (`TT_White`/`TT_Black`) and the score returned to the caller.
 
 ### Zobrist Table Contract
 * The Zobrist key structure strictly contains **792** unique 64-bit keys (due to perspective split eliminating side-to-move key requirement). References to 793 keys are incorrect.

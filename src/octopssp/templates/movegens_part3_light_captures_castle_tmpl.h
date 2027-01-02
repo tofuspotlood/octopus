@@ -13,86 +13,44 @@
         /* MVV-LVA Captures against Knights (Indices 22..27) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS_MASK(pawns, ~PLAYER_PROMOTION_RANK, FLAG_NORMAL);
             picker->tos = PLAYER(pawn_attacks)[picker->current_from_sq] & brd->OPPONENT(knights);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_knights_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(knights);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(knights);
             picker->tos = knight_attacks[picker->current_from_sq] & brd->OPPONENT(knights);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_bishops_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(bishops);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(bishops);
             picker->tos = bishop_attacks(picker->current_from_sq, brd) & brd->OPPONENT(knights);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_rooks_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(rooks);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(rooks);
             picker->tos = rook_attacks(picker->current_from_sq, brd) & brd->OPPONENT(knights);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_queens_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(queens);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(queens);
             picker->tos = queen_attacks(picker->current_from_sq, brd) & brd->OPPONENT(knights);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_kings_knights):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(king);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(king);
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(knights);
             continue;
 
         /* MVV-LVA Captures against Pawns & En Passant (Indices 28..34) */
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_pawns_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(pawns) & ~PLAYER_PROMOTION_RANK;
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS_MASK(pawns, ~PLAYER_PROMOTION_RANK, FLAG_NORMAL);
             picker->tos = PLAYER(pawn_attacks)[picker->current_from_sq] & brd->OPPONENT(pawns);
             continue;
 
@@ -124,61 +82,31 @@
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_knights_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(knights);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(knights);
             picker->tos = knight_attacks[picker->current_from_sq] & brd->OPPONENT(pawns);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_bishops_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(bishops);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(bishops);
             picker->tos = bishop_attacks(picker->current_from_sq, brd) & brd->OPPONENT(pawns);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_rooks_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(rooks);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(rooks);
             picker->tos = rook_attacks(picker->current_from_sq, brd) & brd->OPPONENT(pawns);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_queens_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(queens);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(queens);
             picker->tos = queen_attacks(picker->current_from_sq, brd) & brd->OPPONENT(pawns);
             continue;
 
         __asm__ volatile (".p2align 6");
         PLAYER(label_att_kings_pawns):
-            if (picker->froms == 0ULL) {
-                picker->froms = brd->PLAYER(king);
-                if (picker->froms == 0ULL) continue;
-            }
-            picker->current_from_sq = octopssp_tzcnt_u64(picker->froms);
-            picker->froms = octopssp_blsr_u64(picker->froms);
-            picker->current_flags = FLAG_NORMAL;
+            SET_FROMS(king);
             picker->tos = king_attacks[picker->current_from_sq] & brd->OPPONENT(pawns);
             continue;
 
